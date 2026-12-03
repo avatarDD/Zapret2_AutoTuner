@@ -227,13 +227,13 @@ public sealed partial class AutoViewModel : PageViewModel
         }
     }
 
-    /// <summary>Strategies applied at once (one group each): 16 by default, as many as the user wants.</summary>
+    /// <summary>Strategies applied at once (one group each): 16 by default, at most the groups' queues (64).</summary>
     [ObservableProperty]
     private decimal? _maxGroups;
 
     partial void OnMaxGroupsChanged(decimal? value)
     {
-        if (value is { } v && (int)Math.Clamp(v, 1, AutoRules.MaxServices) is var n && n != _host.Geneva.AutoGroups)
+        if (value is { } v && (int)Math.Clamp(v, 1, AutoRules.MaxGroupsLimit) is var n && n != _host.Geneva.AutoGroups)
             _host.Geneva.AutoGroups = n;
         WorkersNote = WorkersText();
     }

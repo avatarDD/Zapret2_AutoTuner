@@ -197,7 +197,7 @@ internal sealed class FakeGenevaAgent : IGenevaAgent
         var reply = new GenevaAutoApplyReply { Limited = AutoLimited, ByName = AutoByName, Ext = AutoByName };
         if (AutoByName && request.Hosts.Count > 0)
         {
-            reply.Host = new GenevaAutoGroupState { Id = "autohost", Queue = 348, Pid = 1 };
+            reply.Host = new GenevaAutoGroupState { Id = "autohost", Queue = 404, Pid = 1 };
             reply.Host.Requested.AddRange(request.Hosts.Select(h => h.Strategy));
         }
         lock (_lock)

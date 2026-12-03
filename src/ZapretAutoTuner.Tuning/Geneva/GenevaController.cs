@@ -1209,11 +1209,14 @@ public sealed class GenevaController : IAsyncDisposable
         set => Update(s => s with { AutoSplit = value });
     }
 
-    /// <summary>Strategies the "Авто" mode applies at once (<see cref="GenevaState.AutoGroups"/>): at least 1.</summary>
+    /// <summary>
+    /// Strategies the "Авто" mode applies at once (<see cref="GenevaState.AutoGroups"/>): at least 1, at most
+    /// <see cref="AutoRules.MaxGroupsLimit"/> — the groups' queues (340–403) run out past it.
+    /// </summary>
     public int AutoGroups
     {
-        get => Math.Clamp(State.AutoGroups, 1, AutoRules.MaxServices);
-        set => Update(s => s with { AutoGroups = Math.Clamp(value, 1, AutoRules.MaxServices) });
+        get => Math.Clamp(State.AutoGroups, 1, AutoRules.MaxGroupsLimit);
+        set => Update(s => s with { AutoGroups = Math.Clamp(value, 1, AutoRules.MaxGroupsLimit) });
     }
 
     /// <summary>Searches the "Авто" mode runs side by side now: 1, or with <see cref="AutoSplit"/> one per worker, at most <see cref="GenevaArgv.MaxSearches"/>.</summary>

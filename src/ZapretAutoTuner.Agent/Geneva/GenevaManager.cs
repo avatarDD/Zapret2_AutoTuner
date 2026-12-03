@@ -595,9 +595,9 @@ internal sealed class GenevaManager : IDisposable
         var reply = new GenevaAutoApplyReply();
         if (r.Groups.Count > 0 && _running.Values.Any(i => i.Mode == "run" && !i.HasExited))
             throw new GenevaStartException("включён обход geneva с одной стратегией: сначала выключите его / the single-strategy geneva bypass is on");
-        // the user sets how many (no ceiling of its own): a group serves at least one service, so the book's size bounds it
-        if (r.Groups.Count > AutoRules.MaxServices)
-            throw new GenevaStartException($"больше {AutoRules.MaxServices} групп / more than {AutoRules.MaxServices} groups");
+        // a group is one of the 64 queues (340-403): more than that has nowhere to run
+        if (r.Groups.Count > AutoRules.MaxGroupsLimit)
+            throw new GenevaStartException($"больше {AutoRules.MaxGroupsLimit} групп / more than {AutoRules.MaxGroupsLimit} groups");
         var geneva = r.Groups.Count > 0 ? Prepare() : _prepared;
         bool windows = OperatingSystem.IsWindows();
         if (r.Groups.Count > 0 && windows)
@@ -668,7 +668,7 @@ internal sealed class GenevaManager : IDisposable
             }
             if (!_auto.TryGetValue(strategy, out var inst))
             {
-                int queue = Enumerable.Range(0, AutoRules.MaxServices).Select(AutoRules.GroupQueue).FirstOrDefault(q => _auto.Values.All(i => i.Queue != q));
+                int queue = Enumerable.Range(0, AutoRules.MaxGroupsLimit).Select(AutoRules.GroupQueue).FirstOrDefault(q => _auto.Values.All(i => i.Queue != q));
                 if (queue == 0)
                 {
                     reply.Problems.Add("нет свободной очереди / no free queue");

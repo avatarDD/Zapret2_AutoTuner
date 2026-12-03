@@ -36,10 +36,10 @@ public class FirewallOrderTests
             Assert.Equal([310, 377], rec.Last); // "e10" sorts before "e9" as text: the order is the engines' own
             fw.Replace("geneva-auto/", new Dictionary<string, NftQueueRule>
             {
-                ["geneva-auto/~host"] = new() { QueueNum = 348 },
+                ["geneva-auto/~host"] = new() { QueueNum = 404 },
                 ["geneva-auto/g1"] = new() { QueueNum = 340 },
             });
-            Assert.Equal(348, rec.Last[^1]);
+            Assert.Equal(404, rec.Last[^1]);
             fw.Set("e9", new NftQueueRule { QueueNum = 311 }); // replaced in place: keeps its turn
             Assert.Equal(311, rec.Last[0]);
         }

@@ -1522,9 +1522,9 @@
         },
         "max_groups": {
           "type": "integer",
-          "description": "Strategies applied at once, one geneva process each (default 16, up to the 300 services the mode keeps); each search side by side needs one for its trials",
+          "description": "Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues); each search side by side needs one for its trials",
           "minimum": 1,
-          "maximum": 300
+          "maximum": 64
         }
       },
       "additionalProperties": false

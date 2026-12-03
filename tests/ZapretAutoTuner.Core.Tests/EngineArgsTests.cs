@@ -115,6 +115,25 @@ public sealed class EngineArgsTests
     }
 
     [Fact]
+    public void Nft_ruleset_balances_a_span_of_queues()
+    {
+        // the profile engine's process listens to several queues (--ext-workers): nft hashes the flows over them
+        var script = NftRuleset.Build([new NftQueueRule
+        {
+            QueueNum = 340,
+            QueueSpan = 4,
+            TcpPorts = "443",
+            Targets = [IPAddress.Parse("1.2.3.4")],
+        }]);
+        Assert.Contains("queue num 340-343 bypass", script);
+        Assert.DoesNotContain("queue num 340 bypass", script);
+        // span 1 is a plain single queue, the same as before the field existed
+        var single = NftRuleset.Build([new NftQueueRule { QueueNum = 301, TcpPorts = "443", Targets = [IPAddress.Parse("1.2.3.4")] }]);
+        Assert.Contains("queue num 301 bypass", single);
+        Assert.DoesNotContain("301-", single);
+    }
+
+    [Fact]
     public void Nft_ruleset_is_accepted_by_nft_check_mode()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/sbin/nft") || Environment.UserName != "root")

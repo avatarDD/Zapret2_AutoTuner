@@ -92,7 +92,7 @@ public sealed class GenevaTools(McpSession session)
                 ("known_important", S.Bool("YouTube, Discord, Telegram, WhatsApp, Instagram and X count as important (default true)")),
                 ("by_name", S.Bool("Apply site strategies by name too (geneva_c 2.0; default true)")),
                 ("split_workers", S.Bool("Split the search threads between up to 4 services searched at once (true), or give them all to one service at a time (false, default)")),
-                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 16, up to the 300 services the mode keeps); each search side by side needs one for its trials", 1, Core.Geneva.Auto.AutoRules.MaxServices)),
+                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues); each search side by side needs one for its trials", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
             ])),
     ];
 

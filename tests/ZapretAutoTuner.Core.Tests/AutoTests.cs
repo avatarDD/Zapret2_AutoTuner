@@ -394,12 +394,37 @@ public class AutoTests
         var pauses = new List<TimeSpan>();
         for (int i = 0; i < 7; i++)
         {
-            book.NotFound("web:a.com", T0);
+            book.NotFound("web:a.com", T0, cooldown: true);
             pauses.Add(s.NextCheck!.Value - T0);
         }
         Assert.Equal([1, 2, 4, 8, 16, 24, 24], pauses.Select(p => (int)p.TotalHours));
         book.Evaluate(T0.AddHours(25));
         Assert.Equal(AutoStatus.Blocked, s.Status);
+    }
+
+    [Fact]
+    public void Without_the_cooldown_every_failed_search_retries_within_a_quarter()
+    {
+        var book = new AutoBook();
+        book.Feed([Sample("web:a.com", AutoHealth.Failed, T0), Sample("web:b.com", AutoHealth.Failed, T0)], T0);
+        var a = book.Find("web:a.com")!;
+        var b = book.Find("web:b.com")!;
+        // the checkbox off (zapret-gui v0.27.00): every service, however many attempts it already had
+        for (int i = 0; i < 3; i++)
+            book.NotFound("web:a.com", T0, cooldown: false);
+        Assert.Equal(AutoRules.RetryPauseFlat, a.NextCheck!.Value - T0);
+        Assert.Contains("15 мин", a.Why, StringComparison.Ordinal);
+        // an important one still waits its flat half hour: important services never lean on the cooldown
+        book.SetUserPriority("web:b.com", AutoUserPriority.Important);
+        book.NotFound("web:b.com", T0, cooldown: false);
+        Assert.Equal(AutoRules.RetryPauseImportant, b.NextCheck!.Value - T0);
+        Assert.Contains("30 мин", b.Why, StringComparison.Ordinal);
+        // with the cooldown on the important pause stays flat while the ordinary one grows
+        book.NotFound("web:b.com", T0, cooldown: true);
+        Assert.Equal(AutoRules.RetryPauseImportant, b.NextCheck!.Value - T0);
+        book.NotFound("web:a.com", T0, cooldown: true);
+        Assert.Equal(8, (int)(a.NextCheck!.Value - T0).TotalHours);
+        Assert.Contains("8 ч", a.Why, StringComparison.Ordinal);
     }
 
     [Fact]

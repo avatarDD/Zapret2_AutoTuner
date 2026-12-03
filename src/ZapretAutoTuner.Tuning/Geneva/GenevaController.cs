@@ -1231,6 +1231,17 @@ public sealed class GenevaController : IAsyncDisposable
         set => Update(s => s with { EngineWorkers = Math.Clamp(value, 1, AutoRules.EngineWorkersMax) });
     }
 
+    /// <summary>
+    /// The "Кулдаун повторного подбора" checkbox: a service that found nothing waits a growing pause before the next
+    /// try; off, every one retries every <see cref="AutoRules.RetryPauseFlat"/>. An important service never waits the
+    /// growing pause either way. Read at every "nothing found", so the checkbox works at once.
+    /// </summary>
+    public bool RetryCooldown
+    {
+        get => State.RetryCooldown;
+        set => Update(s => s with { RetryCooldown = value });
+    }
+
     /// <summary>Searches the "Авто" mode runs side by side now: 1, or with <see cref="AutoSplit"/> one per worker, at most <see cref="GenevaArgv.MaxSearches"/>.</summary>
     public int AutoSearches => AutoSplit ? Math.Clamp(Workers, 1, GenevaArgv.MaxSearches) : 1;
 

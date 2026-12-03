@@ -1531,6 +1531,10 @@
           "description": "The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 4, up to 64; Windows stays single-threaded",
           "minimum": 1,
           "maximum": 64
+        },
+        "retry_cooldown": {
+          "type": "boolean",
+          "description": "A service the search could not help waits a growing pause before the next try (default true); off, every one retries every 15 minutes, important ones get their flat 30 minutes either way"
         }
       },
       "additionalProperties": false

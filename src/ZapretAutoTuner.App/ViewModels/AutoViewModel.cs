@@ -255,6 +255,20 @@ public sealed partial class AutoViewModel : PageViewModel
             _host.Geneva.EngineWorkers = n;
     }
 
+    /// <summary>
+    /// The "Кулдаун повторного подбора" checkbox (zapret-gui v0.27.00): on, a service that found nothing waits a growing
+    /// pause before the next search; off, every one retries every 15 minutes. An important service waits its flat
+    /// half hour either way. Read at every "nothing found", so the checkbox works at once.
+    /// </summary>
+    [ObservableProperty]
+    private bool _retryCooldown = true;
+
+    partial void OnRetryCooldownChanged(bool value)
+    {
+        if (_host.Geneva.RetryCooldown != value)
+            _host.Geneva.RetryCooldown = value;
+    }
+
     [RelayCommand]
     private void SuggestEngineWorkers()
     {
@@ -761,6 +775,8 @@ public sealed partial class AutoViewModel : PageViewModel
             MaxGroups = _host.Geneva.AutoGroups;
         if (EngineWorkers != _host.Geneva.EngineWorkers)
             EngineWorkers = _host.Geneva.EngineWorkers;
+        if (RetryCooldown != _host.Geneva.RetryCooldown)
+            RetryCooldown = _host.Geneva.RetryCooldown;
         bool en = Loc.Loc.I.English;
         var a = _host.GenevaAuto.View;
         var searches = _host.Geneva.Searches;

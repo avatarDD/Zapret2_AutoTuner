@@ -798,8 +798,8 @@ FUSE-образ AppImage смонтирован от пользователя и
 сохранением прогресса и управлением через MCP. Справочник — skill `geneva`.
 
 Сделано:
-- Бандл из официального релиза (сейчас v1.2.0) с пином SHA-256
-  (`tools/bundle/geneva.lock.json`, `bundle_geneva.py`), в CI и релизе.
+- Бандл из официального релиза (пин — `tools/bundle/geneva.lock.json`,
+  сейчас v2.0.5) с пином SHA-256 (`bundle_geneva.py`), в CI и релизе.
 - Agent: `GenevaManager` — защищённая копия бандла, `geneva check` перед
   запуском, обход (`run`, очередь 330, управляющий сокет с токеном в env),
   подбор (`evolve --probe external`, очередь 331, checkpoint и база в

@@ -7,8 +7,9 @@ namespace ZapretAutoTuner.Tools;
 /// <summary><c>geneva version --json</c>.</summary>
 public sealed record GenevaVersion(string Version, int Proto, string Os, string Arch, IReadOnlyList<string> Features);
 
-/// <summary>A strategy of Geneva's library (<c>geneva library --json</c>) with its success rate against a country's censor.</summary>
-public sealed record GenevaLibraryEntry(string Strategy, int Rate, string Country, string Test, bool ServerSide, string Description);
+/// <summary>A strategy of Geneva's library (<c>geneva library --json</c>) with its success rate against a country's censor.
+/// <c>Ext</c>: geneva_c 2.0's x-actions, which the library only lists with <c>--ext</c>.</summary>
+public sealed record GenevaLibraryEntry(string Strategy, int Rate, string Country, string Test, bool ServerSide, bool Ext, string Description);
 
 /// <summary><c>geneva check --json</c> of one strategy: the canonical form, or why it does not parse.</summary>
 public sealed record GenevaCheck(bool Ok, string? Strategy, int Actions, string? Error);
@@ -104,10 +105,14 @@ public sealed class GenevaBundle
             [.. (o["features"] as JsonArray ?? []).Select(f => (string?)f ?? "").Where(f => f.Length > 0)]);
     }
 
-    /// <summary>Geneva's library: needs no rights and no network.</summary>
+    /// <summary>Geneva's library: needs no rights and no network. geneva_c 2.0.2 hides the x-actions without
+    /// <c>--ext</c>, so it is asked first; a build without them (EXT=0) refuses the flag outright and is asked again
+    /// without it (zapret-gui does the same).</summary>
     public async Task<IReadOnlyList<GenevaLibraryEntry>> LibraryAsync(CancellationToken ct = default)
     {
-        var (code, stdout, stderr) = await RunAsync(["library", "--json"], null, ct).ConfigureAwait(false);
+        var (code, stdout, stderr) = await RunAsync(["library", "--ext", "--json"], null, ct).ConfigureAwait(false);
+        if (code != 0 && stderr.Contains("no --ext", StringComparison.Ordinal))
+            (code, stdout, stderr) = await RunAsync(["library", "--json"], null, ct).ConfigureAwait(false);
         if (code != 0)
             throw new InvalidOperationException($"geneva library: {stderr.Trim()}");
         return ParseLibrary(stdout);
@@ -118,7 +123,7 @@ public sealed class GenevaBundle
         var a = JsonNode.Parse(json.Trim()) as JsonArray ?? throw new FormatException("geneva library: not an array");
         return [.. a.OfType<JsonObject>().Select(o => new GenevaLibraryEntry(
             (string?)o["strategy"] ?? "", (int?)o["rate"] ?? 0, (string?)o["country"] ?? "", (string?)o["test"] ?? "",
-            (bool?)o["server_side"] ?? false, (string?)o["description"] ?? ""))
+            (bool?)o["server_side"] ?? false, (bool?)o["ext"] ?? false, (string?)o["description"] ?? ""))
             .Where(e => e.Strategy.Length > 0)];
     }
 

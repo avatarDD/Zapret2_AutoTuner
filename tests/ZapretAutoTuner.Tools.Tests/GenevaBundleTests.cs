@@ -20,9 +20,13 @@ public sealed class GenevaBundleTests
     [Fact]
     public void Library_and_check_output_are_read()
     {
-        var lib = GenevaBundle.ParseLibrary("""[{"strategy":"\\/","rate":3,"country":"china","test":"http","server_side":false,"description":"No strategy"},{"strategy":"[TCP:flags:PA]-duplicate-| \\/","rate":98,"country":"china","test":"http","server_side":false,"description":"x"}]""");
-        Assert.Equal(2, lib.Count);
+        var lib = GenevaBundle.ParseLibrary("""[{"strategy":"\\/","rate":3,"country":"china","test":"http","server_side":false,"description":"No strategy"},{"strategy":"[TCP:flags:PA]-duplicate-| \\/","rate":98,"country":"china","test":"http","server_side":false,"description":"x"},{"strategy":"[TCP:flags:PA]-xsplit{pos=1,midsld}-| \\/","rate":100,"country":"russia","test":"tls","server_side":false,"ext":true,"description":"x-actions"}]""");
+        Assert.Equal(3, lib.Count);
         Assert.Equal(98, lib[1].Rate);
+        // geneva_c 2.0.2 lists its x-actions with --ext only, marking them "ext": true (false without the field)
+        Assert.False(lib[0].Ext);
+        Assert.False(lib[1].Ext);
+        Assert.True(lib[2].Ext);
         var checks = GenevaBundle.ParseCheck("""
             {"ok":true,"strategy":"[TCP:flags:PA]-fragment{tcp:8:True}-| \\/","actions":1,"out":[],"in":[]}
             {"ok":false,"input":"garbage","error":"could not identify the trigger"}
@@ -76,6 +80,8 @@ public sealed class GenevaBundleTests
         Assert.Equal(1, v.Proto);
         var lib = await b.LibraryAsync();
         Assert.Contains(lib, l => l.Rate > 90);
+        // the pinned 2.0.5 lists its x-actions: LibraryAsync asks with --ext first
+        Assert.Contains(lib, l => l.Ext);
         var c = await b.CheckAsync(["[TCP:flags:PA]-fragment{tcp:8:True}-| \\/", "garbage", "-not-an-option"]);
         Assert.Equal(3, c.Count);
         Assert.True(c[0].Ok);

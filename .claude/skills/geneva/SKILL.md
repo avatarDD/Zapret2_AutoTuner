@@ -1,6 +1,6 @@
 ---
 name: geneva
-description: Второй движок обхода — geneva_c (avatarDD/geneva_c, v2.0.1, протокол proto 1, расширения --ext). Язык стратегий Geneva, команды run/evolve/check/library/db/fw, события JSON Lines, внешний пробник evolve, управляющий сокет, очереди и firewall, как AutoTuner его бандлит, запускает в Agent и показывает в UI и MCP. Читать перед любой правкой Geneva-кода, бандла geneva и MCP-инструментов geneva_*.
+description: Второй движок обхода — geneva_c (avatarDD/geneva_c, v2.0.5, протокол proto 1, расширения --ext). Язык стратегий Geneva, команды run/evolve/check/library/db/fw, события JSON Lines, внешний пробник evolve, управляющий сокет, очереди и firewall, как AutoTuner его бандлит, запускает в Agent и показывает в UI и MCP. Читать перед любой правкой Geneva-кода, бандла geneva и MCP-инструментов geneva_*.
 ---
 
 # geneva_c в AutoTuner
@@ -65,6 +65,10 @@ geneva_c, «x-действия»), без неё x-действия семян �
 (`GenevaBundle.CheckAsync` делит список на обычные и расширенные). Сетка
 zapret2-методов: `blockcheck --ext --print-grid --test tls12|http3 --level
 quick` (`GenevaBundle.GridAsync`, равномерная выборка колонки geneva).
+Библиотека geneva_c 2.0.2: `geneva library --json` без `--ext` прячет
+x-стратегии, поэтому `GenevaBundle.LibraryAsync` спрашивает с `--ext`
+(сборка EXT=0 отказывает «no --ext» — перезапуск без флага) и читает
+поле `ext:true` записей (`GenevaLibraryEntry.Ext`).
 
 `W` — «Потоков подбора» (1–32, предел geneva_c `EVAL_MAX_WORKERS`, `GenevaSearchSettings.Workers`). Больше 1
 только при фиче `external_workers` (geneva_c 1.2): Agent иначе ставит 1.

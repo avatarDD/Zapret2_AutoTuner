@@ -1,5 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -236,6 +238,116 @@ public sealed partial class AutoViewModel : PageViewModel
         if (value is { } v && (int)Math.Clamp(v, 1, AutoRules.MaxGroupsLimit) is var n && n != _host.Geneva.AutoGroups)
             _host.Geneva.AutoGroups = n;
         WorkersNote = WorkersText();
+    }
+
+    /// <summary>
+    /// The profile engine's threads (geneva_c 2.0.2+): how many NFQUEUE workers the one process that runs every
+    /// working strategy as a profile uses on Linux; Windows stays single-threaded. The advice button fills the
+    /// field with what the CPU cores and the free memory suggest; the number then persists the same way a
+    /// manual edit does, and the engine takes it on its next apply.
+    /// </summary>
+    [ObservableProperty]
+    private decimal? _engineWorkers;
+
+    partial void OnEngineWorkersChanged(decimal? value)
+    {
+        if (value is { } v && (int)Math.Clamp(v, 1, AutoRules.EngineWorkersMax) is var n && n != _host.Geneva.EngineWorkers)
+            _host.Geneva.EngineWorkers = n;
+    }
+
+    [RelayCommand]
+    private void SuggestEngineWorkers()
+    {
+        // the button only fills the field with an advice: the number persists like a manual edit, and the
+        // engine takes it on its next apply — no extra "save" step of its own (zapret-gui v0.26.08 parity)
+        int n = SuggestedEngineWorkers();
+        EngineWorkers = n;
+        Status = L.F("auto.engine_workers_note", n);
+    }
+
+    private static int SuggestedEngineWorkers() => SuggestedEngineWorkers(Environment.ProcessorCount, AvailableMemoryMb());
+
+    /// <summary>
+    /// zapret-gui's advice (geneva_auto.py): a worker costs about 4 MB, 24 MB stay in reserve, and more than 8
+    /// buys little. One deliberate deviation: zapret-gui, a router app, suggests a cautious 1 when the memory
+    /// is unknown; this is a PC, so the cores decide there instead.
+    /// </summary>
+    internal static int SuggestedEngineWorkers(int cpu, long availMb)
+    {
+        int byMem = availMb > 0 ? (int)((availMb - 24) / 4) : cpu;
+        return Math.Max(1, Math.Min(Math.Min(cpu, byMem), 8));
+    }
+
+    /// <summary>Parses /proc/meminfo: MemAvailable first, MemFree as the older kernels' fallback (zapret-gui's regex).</summary>
+    internal static long ParseMeminfoMb(IEnumerable<string> lines)
+    {
+        long avail = 0, free = 0;
+        foreach (var line in lines)
+        {
+            if (ValueKb(line, "MemAvailable:", out long kb))
+                avail = kb / 1024;
+            else if (ValueKb(line, "MemFree:", out kb))
+                free = kb / 1024;
+        }
+        return avail > 0 ? avail : free;
+    }
+
+    /// <summary>"MemAvailable:   11173028 kB" — the number first, the unit after the space goes.</summary>
+    private static bool ValueKb(string line, string name, out long kb)
+    {
+        kb = 0;
+        if (!line.StartsWith(name, StringComparison.Ordinal))
+            return false;
+        var s = line.AsSpan(name.Length).Trim();
+        int space = s.IndexOf(' ');
+        if (space > 0)
+            s = s[..space];
+        return long.TryParse(s, out kb);
+    }
+
+    private static long AvailableMemoryMb() => OperatingSystem.IsWindows() ? WindowsAvailableMemoryMb() : LinuxAvailableMemoryMb();
+
+    private static long LinuxAvailableMemoryMb()
+    {
+        try
+        {
+            return ParseMeminfoMb(File.ReadLines("/proc/meminfo"));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FileNotFoundException)
+        {
+        }
+        return 0;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = false)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatusEx
+    {
+        public uint Length;
+        public uint MemoryLoad;
+        public ulong TotalPhys;
+        public ulong AvailPhys;
+        public ulong TotalPage;
+        public ulong AvailPage;
+        public ulong TotalVirtual;
+        public ulong AvailVirtual;
+        public ulong AvailExtendedVirtual;
+    }
+
+    private static long WindowsAvailableMemoryMb()
+    {
+        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        try
+        {
+            return GlobalMemoryStatusEx(ref status) ? (long)(status.AvailPhys / (1024 * 1024)) : 0;
+        }
+        catch (EntryPointNotFoundException)
+        {
+            return 0;
+        }
     }
 
     /// <summary>0: all threads search one service; 1: they are split between several services searched at once.</summary>
@@ -647,6 +759,8 @@ public sealed partial class AutoViewModel : PageViewModel
             SplitIndex = split;
         if (MaxGroups != _host.Geneva.AutoGroups)
             MaxGroups = _host.Geneva.AutoGroups;
+        if (EngineWorkers != _host.Geneva.EngineWorkers)
+            EngineWorkers = _host.Geneva.EngineWorkers;
         bool en = Loc.Loc.I.English;
         var a = _host.GenevaAuto.View;
         var searches = _host.Geneva.Searches;

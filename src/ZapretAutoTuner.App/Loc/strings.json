@@ -2088,8 +2088,24 @@
   "Strategies at once"
  ],
  "help.max_groups": [
-  "Сколько разных стратегий «Авто» применяет одновременно: на каждую запускается свой процесс geneva. Подбору тоже нужно место: пока стратегия проверяется, она занимает одно из них. Если работающих стратегий больше, самые редкие не применяются, и страница об этом предупреждает. По умолчанию 16, можно поднять до 64 — столько очередей geneva под них отведено.\nПример: 16 и 14 работающих стратегий — рядом идут не больше 2 подборов.",
-  "How many different strategies \"Auto\" applies at once: each gets a geneva process of its own. A search needs a place too: a strategy on trial takes one. With more working strategies the rarest ones are not applied, and the page warns about it. 16 by default, up to 64 — as many geneva queues as there are for them.\nExample: 16 and 14 working strategies — at most 2 searches side by side."
+  "Сколько разных стратегий «Авто» применяет одновременно. С geneva_c 2.0.2 и новее все они работают как профили одного процесса geneva — это число их уже не ограничивает (до 200) и остаётся запасом для старых версий, где на каждую стратегию запускается свой процесс, а подбору нужно свободное место под пробную. Если работающих стратегий больше лимита, самые редкие не применяются, и страница об этом предупреждает. По умолчанию 16, можно поднять до 64.",
+  "How many different strategies \"Auto\" applies at once. With geneva_c 2.0.2 and newer they all run as profiles of one geneva process, so this number no longer limits them (up to 200) — it stays as a reserve for older geneva builds, where each strategy gets a process of its own and a search needs a free place for its trial. With more working strategies than the limit the rarest ones are not applied, and the page warns about it. 16 by default, up to 64."
+ ],
+ "auto.engine_workers": [
+  "Потоков движка",
+  "Engine threads"
+ ],
+ "auto.engine_workers_auto": [
+  "Авто",
+  "Auto"
+ ],
+ "auto.engine_workers_note": [
+  "Совет: {0} — по числу ядер и свободной памяти. Число подставлено в поле, дальше сохранится как обычно.",
+  "Advice: {0} — by the CPU cores and the free memory. Filled into the field for you, saved the usual way."
+ ],
+ "help.engine_workers": [
+  "Сколько потоков обслуживает движок профилей geneva: с geneva_c 2.0.2 все работающие стратегии живут в одном процессе как профили, и это число говорит, сколько очередей NFQUEUE он читает одновременно. Только Linux (фича ext_workers); на Windows процесс всегда однопоточный. По умолчанию 4, максимум 64. Смена числа перезапускает движок на следующем применении — на минуту прервутся и пробные стратегии.\nКнопка «Авто» только подставляет совет — по числу ядер и свободной памяти (на поток ≈4 МБ, 24 МБ остаётся в резерве), как в zapret-gui.",
+  "How many threads serve geneva's profile engine: with geneva_c 2.0.2 every working strategy lives as a profile of one process, and this number is how many NFQUEUE queues that process reads at once. Linux only (the ext_workers feature); on Windows the process is always single-threaded. 4 by default, up to 64. Changing it restarts the engine on the next apply — the trials pause for a minute.\nThe \"Auto\" button only fills in an advice — by the CPU cores and the free memory (about 4 MB a thread, 24 MB kept in reserve), the way zapret-gui does it."
  ],
  "auto.trying_known": [
   "пробую известные стратегии по одной: {1} из {2} · {0}",

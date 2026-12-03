@@ -84,6 +84,9 @@ public sealed record GenevaAutoView
     /// <summary>Site strategies are applied by name too (geneva_c 2.0 runs the name-based process).</summary>
     public bool ByName { get; init; }
 
+    /// <summary>The working strategies run as profiles of one geneva process (geneva_c 2.0.2): no group limit.</summary>
+    public bool Engine { get; init; }
+
     /// <summary>geneva_c knows x-actions: zapret2's methods are tried.</summary>
     public bool Ext { get; init; }
 
@@ -358,6 +361,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                     Problems = [.. _problems],
                     Limited = _limited,
                     ByName = _byName && _controller.ByName,
+                    Engine = _engineMode,
                     Ext = _ext,
                 };
             }

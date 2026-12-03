@@ -465,6 +465,7 @@ public sealed class GenevaTools(McpSession session)
                 ["rate_percent"] = e.Rate,
                 ["country"] = e.Country,
                 ["test"] = e.Test,
+                ["ext"] = e.Ext,
                 ["description"] = e.Description,
             })]),
         };

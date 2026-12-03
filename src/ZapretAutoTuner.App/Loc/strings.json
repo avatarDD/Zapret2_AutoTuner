@@ -2107,6 +2107,14 @@
   "Сколько потоков обслуживает движок профилей geneva: с geneva_c 2.0.2 все работающие стратегии живут в одном процессе как профили, и это число говорит, сколько очередей NFQUEUE он читает одновременно. Только Linux (фича ext_workers); на Windows процесс всегда однопоточный. По умолчанию 4, максимум 64. Смена числа перезапускает движок на следующем применении — на минуту прервутся и пробные стратегии.\nКнопка «Авто» только подставляет совет — по числу ядер и свободной памяти (на поток ≈4 МБ, 24 МБ остаётся в резерве), как в zapret-gui.",
   "How many threads serve geneva's profile engine: with geneva_c 2.0.2 every working strategy lives as a profile of one process, and this number is how many NFQUEUE queues that process reads at once. Linux only (the ext_workers feature); on Windows the process is always single-threaded. 4 by default, up to 64. Changing it restarts the engine on the next apply — the trials pause for a minute.\nThe \"Auto\" button only fills in an advice — by the CPU cores and the free memory (about 4 MB a thread, 24 MB kept in reserve), the way zapret-gui does it."
  ],
+ "auto.retry_cooldown": [
+  "Кулдаун повторного подбора",
+  "Retry cooldown"
+ ],
+ "help.retry_cooldown": [
+  "Включено: сервис, для которого не нашлось обхода, ждёт перед следующей попыткой всё дольше — час, потом вдвое больше, до суток. Выключено: каждый не нашедший обхода сервис пробуется снова каждые 15 минут. Важные сервисы в любом случае не ждут нарастающей паузы: у них плоская пауза 30 минут, а подбор глубже. Действует сразу.",
+  "On: a service the search could not help waits longer before every next try — an hour first, then doubled, up to a day. Off: every service that found nothing is tried again every 15 minutes. Important services never wait the growing pause either way: theirs is a flat 30 minutes, and their search runs deeper. Takes effect at once."
+ ],
  "auto.trying_known": [
   "пробую известные стратегии по одной: {1} из {2} · {0}",
   "trying the known strategies one by one: {1} of {2} · {0}"

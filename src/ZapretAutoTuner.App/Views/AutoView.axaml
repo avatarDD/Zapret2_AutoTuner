@@ -58,6 +58,8 @@
               <Button Margin="8,0,0,0" Padding="12,4" Content="{l:T auto.engine_workers_auto}" Command="{Binding SuggestEngineWorkersCommand}" />
               <v:HelpButton Text="{l:T help.engine_workers}" />
             </StackPanel>
+            <CheckBox Margin="0,2,16,4" Content="{l:T auto.retry_cooldown}" IsChecked="{Binding RetryCooldown}"
+                      ToolTip.Tip="{l:T help.retry_cooldown}" />
             <TextBlock Text="{Binding WorkersNote}" Classes="muted" FontSize="12" VerticalAlignment="Center"
                        IsVisible="{Binding WorkersNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </WrapPanel>

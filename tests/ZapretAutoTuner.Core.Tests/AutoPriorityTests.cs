@@ -170,7 +170,7 @@ public class AutoPriorityTests
         Assert.Equal("web:example.com", book.NextToConfirm(T0.AddMinutes(5))!.Key);
 
         book.Confirmed("web:example.com", AutoConfirm.Blocked, T0.AddMinutes(6));
-        book.NotFound("web:example.com", T0.AddMinutes(7));
+        book.NotFound("web:example.com", T0.AddMinutes(7), cooldown: true);
         book.CheckNow("web:example.com", T0.AddMinutes(8));
         Assert.Equal("web:example.com", book.NextToSearch(T0.AddMinutes(8))!.Key);
     }

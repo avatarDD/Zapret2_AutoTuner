@@ -419,6 +419,48 @@ public sealed class GenevaAutoTests
     }
 
     [Fact]
+    public async Task An_important_service_searches_deeper_and_never_waits_the_growing_cooldown()
+    {
+        var saved = TwoBlockedResolvers();
+        saved.Auto.Services[0].UserPriority = AutoUserPriority.Important;
+        var (controller, auto, agent, _, _) = Make(works: "nothing works", saved: saved);
+        agent.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var _c = controller;
+        await using var _a = auto;
+        await auto.EnableAsync(default);
+
+        await Until(() => controller.Searches.Count == 1, seconds: 60);
+        // zapret-gui v0.27.00: the important service's first search runs 25 generations, not the ordinary 10
+        GenevaStartRequest evolve;
+        lock (agent.Started)
+            evolve = agent.Started.First(r => r.Mode == "evolve");
+        Assert.Equal("8.8.8.8", evolve.Host);
+        Assert.Equal(AutoRules.GenerationsImportant, evolve.Generations);
+        agent.Hold.SetResult();
+        // and its failure waits the flat half hour, whatever the cooldown checkbox says
+        await Until(() => auto.View.Services.Single(x => x.Key == "dns:8.8.8.8").Status == AutoStatus.NotFound, seconds: 60);
+        // the flow book keeps telling why the queries fail ("запросы без ответа"), so the pause is read from the plan: +30 minutes
+        var s = auto.View.Services.Single(x => x.Key == "dns:8.8.8.8");
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 30, 30, DateTimeKind.Utc), s.NextCheck);
+    }
+
+    [Fact]
+    public async Task Without_the_cooldown_a_failed_search_is_tried_again_within_a_quarter()
+    {
+        var (controller, auto, agent, _, _) = Make(works: "nothing works", saved: TwoBlockedResolvers());
+        controller.RetryCooldown = false;
+        await using var _c = controller;
+        await using var _a = auto;
+        await auto.EnableAsync(default);
+
+        // the checkbox off (zapret-gui v0.27.00): no growing pause, every failed service retries in a quarter
+        await Until(() => auto.View.Services.All(x => x.Status == AutoStatus.NotFound), seconds: 120);
+        var byKey = auto.View.Services.ToDictionary(x => x.Key);
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 15, 30, DateTimeKind.Utc), byKey["dns:8.8.8.8"].NextCheck);
+        Assert.Equal(new DateTime(2026, 1, 1, 0, 15, 30, DateTimeKind.Utc), byKey["dns:1.1.1.1"].NextCheck);
+    }
+
+    [Fact]
     public async Task On_the_engine_the_groups_share_one_process_and_its_stats_split_by_strategy()
     {
         var (controller, auto, agent, _, _) = Make((c, a) => a.AutoEngine = true);

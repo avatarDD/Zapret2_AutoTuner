@@ -1087,7 +1087,7 @@ public sealed class GenevaAuto : IAsyncDisposable
         {
             // WireGuard, DHT: no probe can stand in for the program, and a search would need hundreds of its retries
             lock (_lock)
-                _book.NotFound(s.Key, _now());
+                _book.NotFound(s.Key, _now(), _controller.RetryCooldown);
             AddLog($"{s.Name}: известные стратегии не помогли; повторю позже");
             return;
         }
@@ -1101,6 +1101,11 @@ public sealed class GenevaAuto : IAsyncDisposable
         var host = web ? (s.Host.Length > 0 ? s.Host : s.Name) : s.Address?.ToString() ?? "";
         var saved = _controller.State.ProgressOf(host, s.Port);
         int workers = _controller.AutoWorkers;
+        // an important service's search runs deeper before it gives up, and its continuation adds more
+        // (zapret-gui v0.27.00): 25 generations first and +10 for every continue, against 10 and +5 for the rest
+        bool important = AutoPriorities.Effective(s, _now()) == AutoPriority.Important;
+        int first = important ? AutoRules.GenerationsImportant : AutoRules.Generations;
+        int more = important ? AutoRules.MoreGenerationsImportant : AutoRules.MoreGenerations;
         // the wider search starts over once, bigger and with more layers; later it is continued like any other
         bool restartWide = wide && saved is { Finished: true } && saved.Population < AutoRules.WidePopulation;
         var settings = restartWide
@@ -1126,7 +1131,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                 // a resumed search keeps its layers: geneva refuses to continue with others
                 Protos = saved is { Protos.Length: > 0 } ? saved.Protos : AutoCandidates.Protos(s),
                 Population = saved?.Population > 0 ? saved.Population : AutoRules.Population,
-                Generations = saved is null ? AutoRules.Generations : saved.Finished ? saved.Generations + AutoRules.MoreGenerations : saved.Generations,
+                Generations = saved is null ? first : saved.Finished ? saved.Generations + more : saved.Generations,
                 Resume = saved is not null,
                 Seeds = saved is null ? [.. seeds.Take(GenevaArgv.MaxSeeds)] : [],
                 Workers = workers,
@@ -1136,7 +1141,7 @@ public sealed class GenevaAuto : IAsyncDisposable
         {
             AddLog($"{s.Name}: подбор невозможен: {string.Join("; ", bad)}");
             lock (_lock)
-                _book.NotFound(s.Key, _now());
+                _book.NotFound(s.Key, _now(), _controller.RetryCooldown);
             return;
         }
         var ended = new TaskCompletionSource<GenevaSearchView>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1199,7 +1204,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                 return;
             }
             lock (_lock)
-                _book.NotFound(s.Key, _now());
+                _book.NotFound(s.Key, _now(), _controller.RetryCooldown);
             AddLog($"{s.Name}: подбор не нашёл обход; продолжу позже с новыми поколениями");
         }
         finally

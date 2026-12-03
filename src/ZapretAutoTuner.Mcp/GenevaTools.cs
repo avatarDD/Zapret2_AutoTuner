@@ -94,6 +94,7 @@ public sealed class GenevaTools(McpSession session)
                 ("split_workers", S.Bool("Split the search threads between up to 4 services searched at once (true), or give them all to one service at a time (false, default)")),
                 ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues) — with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
                 ("engine_workers", S.Int("The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 4, up to 64; Windows stays single-threaded", 1, Core.Geneva.Auto.AutoRules.EngineWorkersMax)),
+                ("retry_cooldown", S.Bool("A service the search could not help waits a growing pause before the next try (default true); off, every one retries every 15 minutes, important ones get their flat 30 minutes either way")),
             ])),
     ];
 
@@ -239,6 +240,7 @@ public sealed class GenevaTools(McpSession session)
             ["searches_at_once"] = session.Host.Geneva?.AutoSearches,
             ["max_groups"] = session.Host.Geneva?.AutoGroups,
             ["engine_workers"] = session.Host.Geneva?.EngineWorkers,
+            ["retry_cooldown"] = session.Host.Geneva?.RetryCooldown,
             ["by_name"] = v.ByName,
             ["engine"] = v.Engine ? "the working strategies run as profiles of one geneva process (geneva_c 2.0.2)" : null,
             ["x_actions"] = v.Ext,
@@ -310,6 +312,8 @@ public sealed class GenevaTools(McpSession session)
             g.AutoGroups = maxGroups;
         if ((int?)a["engine_workers"] is { } engineWorkers)
             g.EngineWorkers = engineWorkers;
+        if ((bool?)a["retry_cooldown"] is { } retryCooldown)
+            g.RetryCooldown = retryCooldown;
         return new JsonObject
         {
             ["ok"] = true,
@@ -324,6 +328,7 @@ public sealed class GenevaTools(McpSession session)
             ["split_workers"] = g.AutoSplit,
             ["max_groups"] = g.AutoGroups,
             ["engine_workers"] = g.EngineWorkers,
+            ["retry_cooldown"] = g.RetryCooldown,
         };
     }
 

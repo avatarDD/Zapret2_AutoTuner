@@ -188,8 +188,19 @@ public static class AutoRules
     /// <summary>When a degraded service whose server did not answer with the bypass is probed again.</summary>
     public static TimeSpan TimeoutRecheck { get; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>The first pause before a search that found nothing runs again; it doubles up to <see cref="MaxRetryPause"/>.</summary>
+    /// <summary>
+    /// When a search that found nothing runs again: the first pause, then doubled, with
+    /// <see cref="MaxRetryPause"/> as the ceiling. The "Кулдаун повторного подбора" checkbox turns it off — every
+    /// service then retries every <see cref="RetryPauseFlat"/> — and an important one never waits it at all
+    /// (<see cref="RetryPauseImportant"/>, zapret-gui v0.27.00).
+    /// </summary>
     public static TimeSpan RetryPause { get; } = TimeSpan.FromHours(1);
+
+    /// <summary>The pause with the cooldown checkbox off: every service retries this soon (zapret-gui v0.27.00).</summary>
+    public static TimeSpan RetryPauseFlat { get; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>An important service's pause: flat, never the growing cooldown (zapret-gui v0.27.00).</summary>
+    public static TimeSpan RetryPauseImportant { get; } = TimeSpan.FromMinutes(30);
 
     public static TimeSpan MaxRetryPause { get; } = TimeSpan.FromHours(24);
 
@@ -281,6 +292,14 @@ public static class AutoRules
 
     /// <summary>Generations added each time a search that found nothing is continued.</summary>
     public const int MoreGenerations = 5;
+
+    /// <summary>
+    /// An important service's search runs deeper before it gives up (zapret-gui v0.27.00), and its continuation
+    /// adds <see cref="MoreGenerationsImportant"/> instead.
+    /// </summary>
+    public const int GenerationsImportant = 25;
+
+    public const int MoreGenerationsImportant = 10;
 
     /// <summary>
     /// Searches that found nothing in a row before the wider round: every known strategy and Geneva's library on the

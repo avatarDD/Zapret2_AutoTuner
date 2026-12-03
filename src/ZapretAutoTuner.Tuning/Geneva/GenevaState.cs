@@ -139,6 +139,13 @@ public sealed record GenevaState
     /// </summary>
     public int EngineWorkers { get; init; } = AutoRules.DefaultEngineWorkers;
 
+    /// <summary>
+    /// The "Кулдаун повторного подбора" checkbox (zapret-gui v0.27.00): a service that found nothing waits a growing
+    /// pause before the next try. Off: every service retries every <see cref="AutoRules.RetryPauseFlat"/>; an
+    /// important one never waits the growing pause either way (<see cref="AutoRules.RetryPauseImportant"/>).
+    /// </summary>
+    public bool RetryCooldown { get; init; } = true;
+
     /// <summary>Imported strategies, oldest first: added next to the working ones, never replacing them.</summary>
     public List<GenevaImportedStrategy> Imported { get; init; } = [];
 

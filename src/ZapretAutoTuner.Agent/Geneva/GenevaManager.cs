@@ -43,6 +43,15 @@ internal sealed class GenevaManager : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _searchTargets = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GenevaInstance> _auto = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _autoFilters = [];
+    /// <summary>The one-process engine of the "Авто" mode (geneva_c 2.0.2): every working strategy is its profile.</summary>
+    private GenevaInstance? _engine;
+    /// <summary>The workers and the profile names the engine runs with (a change restarts, zapret-gui's parity).</summary>
+    private string _engineSignature = "";
+    private IReadOnlyList<AutoProfile> _engineProfiles = [];
+    private string _engineFilter = "";
+    /// <summary>Each profile's packets since the engine started (the flows come and go, the counters stay).</summary>
+    private readonly Dictionary<string, (long Out, long In)> _enginePkts = new(StringComparer.Ordinal);
+    private readonly GenevaEngine.Flows _engineFlows = new();
     private GenevaInstance? _host;
     private GenevaInstance? _observer;
     private string _hostSignature = "";
@@ -449,6 +458,9 @@ internal sealed class GenevaManager : IDisposable
             req["strategy"] = canonical;
         }
         var answer = await SendControlAsync(inst, req, ct);
+        // the engine's stats count every profile at once: the mode shows one strategy's numbers per group
+        if (cmd == "stats" && ReferenceEquals(inst, _engine))
+            await AddEngineProfilesAsync(answer, ct);
         return ((bool?)answer["ok"] ?? false, answer.ToJsonString());
     }
 
@@ -519,6 +531,12 @@ internal sealed class GenevaManager : IDisposable
             await Task.WhenAll(_running.Keys.ToList().Select(StopAsync));
             _auto.Clear();
             _autoFilters.Clear();
+            _engine = null;
+            _engineSignature = "";
+            _engineProfiles = [];
+            _engineFilter = "";
+            _engineFlows.Reset();
+            _enginePkts.Clear();
             _host = null;
             _observer = null;
             _hostSignature = "";
@@ -595,21 +613,33 @@ internal sealed class GenevaManager : IDisposable
         var reply = new GenevaAutoApplyReply();
         if (r.Groups.Count > 0 && _running.Values.Any(i => i.Mode == "run" && !i.HasExited))
             throw new GenevaStartException("включён обход geneva с одной стратегией: сначала выключите его / the single-strategy geneva bypass is on");
-        // a group is one of the 64 queues (340-403): more than that has nowhere to run
-        if (r.Groups.Count > AutoRules.MaxGroupsLimit)
-            throw new GenevaStartException($"больше {AutoRules.MaxGroupsLimit} групп / more than {AutoRules.MaxGroupsLimit} groups");
         var geneva = r.Groups.Count > 0 ? Prepare() : _prepared;
         bool windows = OperatingSystem.IsWindows();
-        if (r.Groups.Count > 0 && windows)
+
+        // the features pick the layout before anything is applied: "ext_profile" (geneva_c 2.0.2) runs every
+        // strategy as a profile of one geneva, without it each strategy keeps a process of its own. The empty
+        // request asks too: the mode learns what it may search with before the first candidate is tried
+        IReadOnlySet<string> feats;
+        try
         {
-            var f = await FeaturesAsync(geneva!, ct);
-            if (!f.Contains("filter") || !f.Contains("set_filter"))
-            {
-                await StopAutoAsync(_auto.Keys.ToList());
-                reply.Limited = true;
-                reply.Problems.Add("эта geneva_c на Windows не умеет фильтр по адресам (--filter): обход не применён, нужна geneva_c 1.1 / this geneva_c cannot filter by address on Windows (--filter): nothing applied, geneva_c 1.1 is needed");
-                return reply;
-            }
+            feats = await FeaturesAsync(geneva ?? Prepare(), ct);
+        }
+        catch (Exception e) when (e is GenevaStartException or IOException or UnauthorizedAccessException)
+        {
+            feats = new HashSet<string>();
+        }
+        bool engineOk = feats.Contains(AutoRules.ProfileFeature);
+        // without the profiles a group is one of the 64 queues (340-403); the engine takes up to 200 profiles
+        int groupLimit = engineOk ? AutoRules.MaxProfiles : AutoRules.MaxGroupsLimit;
+        if (r.Groups.Count > groupLimit)
+            throw new GenevaStartException($"больше {groupLimit} групп / more than {groupLimit} groups");
+        if (r.Groups.Count > 0 && windows && !feats.Contains("filter"))
+        {
+            await StopAutoAsync(_auto.Keys.ToList());
+            await StopEngineAsync();
+            reply.Limited = true;
+            reply.Problems.Add("эта geneva_c на Windows не умеет фильтр по адресам (--filter): обход не применён, нужна geneva_c 1.1 / this geneva_c cannot filter by address on Windows (--filter): nothing applied, geneva_c 1.1 is needed");
+            return reply;
         }
         else if ((r.Groups.Count > 0 || r.Hosts.Count > 0) && _firewall is null)
         {
@@ -621,7 +651,7 @@ internal sealed class GenevaManager : IDisposable
         var spellings = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         if (r.Groups.Count > 0)
         {
-            var checks = await new GenevaBundle(Path.GetDirectoryName(geneva!)!).CheckAsync([.. r.Groups.Select(g => g.Strategy)], ct, (await FeaturesAsync(geneva!, ct)).Contains("ext_xact"));
+            var checks = await new GenevaBundle(Path.GetDirectoryName(geneva!)!).CheckAsync([.. r.Groups.Select(g => g.Strategy)], ct, feats.Contains("ext_xact"));
             for (int i = 0; i < r.Groups.Count; i++)
             {
                 var g = r.Groups[i];
@@ -650,60 +680,79 @@ internal sealed class GenevaManager : IDisposable
             }
         }
 
-        var gone = _auto.Where(a => !wanted.ContainsKey(a.Key) || a.Value.HasExited).Select(a => a.Key).ToList();
-        await StopAutoAsync(gone);
-
         var rules = new Dictionary<string, NftQueueRule>(StringComparer.Ordinal);
-        foreach (var (strategy, targets) in wanted)
+        if (engineOk)
         {
-            if (windows && _auto.TryGetValue(strategy, out var running))
+            // the engine replaces the per-strategy processes: a leftover of an older geneva would handle the
+            // same packets twice, so none of them may stay
+            await StopAutoAsync(_auto.Keys.ToList());
+            reply.Engine = true;
+            if (wanted.Count == 0)
             {
-                var filter = AutoPlan.WinDivertFilter(targets);
-                if (_autoFilters.GetValueOrDefault(running.Queue) != filter && !await SetFilterAsync(running, filter, ct))
-                {
-                    // a process still on its old filter would miss the new targets (and a trial would be judged
-                    // without its strategy): it starts again with the new one
-                    await StopAutoAsync([strategy]);
-                }
+                await StopEngineAsync();
             }
-            if (!_auto.TryGetValue(strategy, out var inst))
+            else
             {
-                int queue = Enumerable.Range(0, AutoRules.MaxGroupsLimit).Select(AutoRules.GroupQueue).FirstOrDefault(q => _auto.Values.All(i => i.Queue != q));
-                if (queue == 0)
-                {
-                    reply.Problems.Add("нет свободной очереди / no free queue");
-                    continue;
-                }
                 try
                 {
-                    inst = await StartAutoAsync(geneva!, strategy, queue, targets, ct);
+                    await ApplyEngineAsync(geneva!, wanted, spellings, r, feats, rules, reply, ct);
                 }
                 catch (Exception e) when (e is GenevaStartException or IOException or InvalidOperationException or global::System.ComponentModel.Win32Exception)
                 {
-                    reply.Problems.Add($"{strategy}: {e.Message}");
-                    continue;
+                    reply.Problems.Add($"движок профилей / the profile engine: {e.Message}");
+                    await StopEngineAsync();
+                    reply.Groups.Clear();
+                    reply.Profiles.Clear();
                 }
-                _auto[strategy] = inst;
             }
-            if (!windows)
+        }
+        else
+        {
+            // a geneva without the profiles keeps the per-strategy processes; the engine of a newer binary may not stay
+            await StopEngineAsync();
+            var gone = _auto.Where(a => !wanted.ContainsKey(a.Key) || a.Value.HasExited).Select(a => a.Key).ToList();
+            await StopAutoAsync(gone);
+
+            foreach (var (strategy, targets) in wanted)
             {
-                for (int i = 0; i < targets.Count; i++)
-                    rules[$"{AutoOwner}{inst.Queue.ToString(CultureInfo.InvariantCulture)}/{i.ToString(CultureInfo.InvariantCulture)}"] = Rule(targets[i], inst.Queue);
+                if (windows && _auto.TryGetValue(strategy, out var running))
+                {
+                    var filter = AutoPlan.WinDivertFilter(targets);
+                    if (_autoFilters.GetValueOrDefault(running.Queue) != filter && !await SetFilterAsync(running, filter, ct))
+                    {
+                        // a process still on its old filter would miss the new targets (and a trial would be judged
+                        // without its strategy): it starts again with the new one
+                        await StopAutoAsync([strategy]);
+                    }
+                }
+                if (!_auto.TryGetValue(strategy, out var inst))
+                {
+                    int queue = Enumerable.Range(0, AutoRules.MaxGroupsLimit).Select(AutoRules.GroupQueue).FirstOrDefault(q => _auto.Values.All(i => i.Queue != q));
+                    if (queue == 0)
+                    {
+                        reply.Problems.Add("нет свободной очереди / no free queue");
+                        continue;
+                    }
+                    try
+                    {
+                        inst = await StartAutoAsync(geneva!, strategy, queue, targets, ct);
+                    }
+                    catch (Exception e) when (e is GenevaStartException or IOException or InvalidOperationException or global::System.ComponentModel.Win32Exception)
+                    {
+                        reply.Problems.Add($"{strategy}: {e.Message}");
+                        continue;
+                    }
+                    _auto[strategy] = inst;
+                }
+                if (!windows)
+                {
+                    for (int i = 0; i < targets.Count; i++)
+                        rules[$"{AutoOwner}{inst.Queue.ToString(CultureInfo.InvariantCulture)}/{i.ToString(CultureInfo.InvariantCulture)}"] = Rule(targets[i], inst.Queue);
+                }
+                var state = new GenevaAutoGroupState { Strategy = strategy, Id = inst.Id, Queue = inst.Queue, Pid = inst.Pid };
+                state.Requested.AddRange(spellings[strategy]);
+                reply.Groups.Add(state);
             }
-            var state = new GenevaAutoGroupState { Strategy = strategy, Id = inst.Id, Queue = inst.Queue, Pid = inst.Pid };
-            state.Requested.AddRange(spellings[strategy]);
-            reply.Groups.Add(state);
-        }
-        // asked even for an empty request: the mode learns from it whether x-actions and by-name are there before
-        // anything is applied (an empty book would otherwise search without them)
-        IReadOnlySet<string> feats;
-        try
-        {
-            feats = await FeaturesAsync(geneva ?? Prepare(), ct);
-        }
-        catch (Exception e) when (e is GenevaStartException or IOException or UnauthorizedAccessException)
-        {
-            feats = new HashSet<string>();
         }
         reply.Ext = feats.Contains("ext_xact");
         if (reply.Ext)
@@ -750,8 +799,10 @@ internal sealed class GenevaManager : IDisposable
         {
             // without the rules nothing reaches geneva: better stopped than shown as working
             await StopAutoAsync(_auto.Keys.ToList());
+            await StopEngineAsync();
             await StopHostAsync();
             reply.Groups.Clear();
+            reply.Profiles.Clear();
             reply.Host = null;
             reply.Problems.Add("firewall: " + err);
         }
@@ -776,6 +827,182 @@ internal sealed class GenevaManager : IDisposable
             Console.Error.WriteLine($"geneva set_filter: {e.Message}");
         }
         return false;
+    }
+
+    /// <summary>
+    /// The one-process engine (geneva_c 2.0.2, feature "ext_profile"): every wanted strategy becomes a profile of
+    /// one <c>geneva run</c>, a profile picks its packets with its ipset file and its port filter. The files are
+    /// written before anything is decided: a reload re-reads them, a start finds them in place. The running
+    /// process keeps its flows when only the strategies changed and geneva_c can take them without a restart
+    /// (feature "ext_profile_runtime", <see cref="GenevaEngine.Decide"/>).
+    /// </summary>
+    private async Task ApplyEngineAsync(string geneva, Dictionary<string, List<AutoTarget>> wanted, Dictionary<string, List<string>> spellings,
+        GenevaAutoApplyRequest r, IReadOnlySet<string> feats, Dictionary<string, NftQueueRule> rules, GenevaAutoApplyReply reply, CancellationToken ct)
+    {
+        bool windows = OperatingSystem.IsWindows();
+        var dir = Path.Combine(StateDir, GenevaEngine.DirName);
+        var profiles = AutoPlan.Profiles([.. wanted.Select(w => new AutoGroup(w.Key, [], w.Value))]);
+        // geneva_c's ext_workers (the engine's --ext-workers) is Linux-only: a Windows engine is one thread and one
+        // queue whatever was asked; the evolve probe's external_workers is a different feature
+        int span = !windows && feats.Contains(AutoRules.EngineWorkersFeature)
+            ? Math.Clamp(r.EngineWorkers is >= 1 and <= AutoRules.EngineWorkersMax ? r.EngineWorkers : AutoRules.DefaultEngineWorkers, 1, AutoRules.EngineWorkersMax)
+            : 1;
+        var sig = GenevaEngine.Signature(span, profiles);
+        var alive = _engine is { HasExited: false };
+        bool sameSet = alive && sig == _engineSignature && _engineProfiles.Count == profiles.Count
+            && _engineProfiles.Zip(profiles).All(p => p.First.Name == p.Second.Name);
+        bool portsSame = sameSet && _engineProfiles.Zip(profiles).All(p => p.First.TcpPorts == p.Second.TcpPorts && p.First.UdpPorts == p.Second.UdpPorts);
+        bool changed = sameSet && _engineProfiles.Zip(profiles).Any(p => p.First.Strategy != p.Second.Strategy);
+        string filter = "";
+        if (windows)
+        {
+            filter = AutoPlan.WinDivertFilter(profiles.SelectMany(p => p.Targets));
+            if (alive && filter != _engineFilter && await SetFilterAsync(_engine!, filter, ct))
+                _engineFilter = filter;   // the process took the new filter without a restart
+        }
+        var action = GenevaEngine.Decide(alive, sameSet, portsSame, !windows || filter == _engineFilter, changed, feats.Contains(AutoRules.ProfileRuntimeFeature));
+        // the files are written on EVERY apply, before any ctl command: a reload re-reads them from the disk, a
+        // reload_lists does too, and a start finds them in place — a skip would leave the running engine with the
+        // old ipsets while the firewall already queues the new addresses (zapret-gui writes in every branch as well)
+        CreateOwnDir(dir);
+        await GenevaEngine.WriteProfilesAsync(dir, profiles, ct);
+        // a restart is the engine's everyday path (a replaced strategy usually renames a profile, which changes
+        // the signature): stop it and start again — after the ladder only what geneva takes on the fly is left
+        action = await GenevaEngine.SettleAsync(action, StopEngineAsync, () => EngineReloadAsync(ct));
+        if (action is GenevaEngine.ApplyAction.Start)
+        {
+            int port = FreeLoopbackPort();
+            var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+            var argv = GenevaEngine.Argv(Path.Combine(dir, "profiles.ini"), span, port, windows, !windows && span > 1);
+            if (windows)
+            {
+                var file = Path.Combine(dir, "engine.filter");
+                await WriteAtomicAsync(file, filter, ct);
+                argv.AddRange(["--filter-file", file]);
+                if (feats.Contains("first"))
+                    argv.AddRange(["--first", AutoRules.OutPackets.ToString(CultureInfo.InvariantCulture)]);
+            }
+            // every profile may name its fakes, so the engine gets them all (z2_*, the bundle's verified files)
+            _engine = Launch("auto", geneva, argv, new Dictionary<string, string> { ["GENEVA_CONTROL_TOKEN"] = token }, supervise: true,
+                port, token, "1-65535", AutoRules.EngineQueueBase);
+            _engineSignature = sig;
+            _engineFilter = windows ? filter : "";
+            _engineFlows.Reset();
+            _enginePkts.Clear();
+        }
+        else if (action is GenevaEngine.ApplyAction.ReloadLists)
+        {
+            // best effort: geneva reads a changed ipset file within a second anyway
+            try
+            {
+                await SendControlAsync(_engine!, new JsonObject { ["id"] = 3, ["cmd"] = "reload_lists" }, ct);
+            }
+            catch (Exception e) when (e is IOException or SocketException or GenevaStartException)
+            {
+                Console.Error.WriteLine("geneva reload_lists: " + e.Message);
+            }
+        }
+        _engineProfiles = profiles;
+        if (!windows)
+        {
+            // one rule per target, the whole span of queues balances the flows (nft spreads them itself)
+            for (int i = 0; i < profiles.Count; i++)
+                for (int j = 0; j < profiles[i].Targets.Count; j++)
+                    rules[$"{AutoOwner}engine/{i.ToString(CultureInfo.InvariantCulture)}/{j.ToString(CultureInfo.InvariantCulture)}"] =
+                        Rule(profiles[i].Targets[j], AutoRules.EngineQueueBase) with { QueueSpan = span };
+        }
+        foreach (var p in profiles)
+            reply.Profiles.Add(new GenevaAutoProfileState { Name = p.Name, Strategy = p.Strategy });
+        // the profiles beyond geneva's cap were cut (the port-only ones first): only the strategies that got a
+        // profile run, the others are said so instead of shown as working
+        var fitted = profiles.Select(p => p.Strategy).ToHashSet(StringComparer.Ordinal);
+        foreach (var strategy in wanted.Keys)
+        {
+            if (!fitted.Contains(strategy))
+            {
+                var names = spellings[strategy];
+                reply.Problems.Add($"больше профилей, чем держит geneva ({AutoRules.MaxProfiles}): для {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" и ещё {names.Count - 5}" : "")} обход не применён"
+                    + $" / more profiles than geneva holds ({AutoRules.MaxProfiles}): no bypass applied for {names.Count} service(s)");
+                continue;
+            }
+            var state = new GenevaAutoGroupState { Strategy = strategy, Id = _engine!.Id, Queue = AutoRules.EngineQueueBase, Pid = _engine.Pid };
+            state.Requested.AddRange(spellings[strategy]);
+            reply.Groups.Add(state);
+        }
+    }
+
+    /// <summary>Stops the engine and forgets its profiles, counters and signature.</summary>
+    private async Task StopEngineAsync()
+    {
+        _engineProfiles = [];
+        _engineSignature = "";
+        _engineFilter = "";
+        _engineFlows.Reset();
+        _enginePkts.Clear();
+        if (_engine is not { } inst)
+            return;
+        _engine = null;
+        await StopAsync(inst.Id);
+    }
+
+    /// <summary>geneva's <c>reload</c> on the running engine: false when it refused or did not answer.</summary>
+    private async Task<bool> EngineReloadAsync(CancellationToken ct)
+    {
+        try
+        {
+            var answer = await SendControlAsync(_engine!, new JsonObject { ["id"] = 2, ["cmd"] = "reload" }, ct);
+            if ((bool?)answer["ok"] ?? false)
+                return true;
+            Console.Error.WriteLine($"geneva reload: {(string?)answer["error"]}");
+        }
+        catch (Exception e) when (e is IOException or SocketException or GenevaStartException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            Console.Error.WriteLine("geneva reload: " + e.Message);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The per-profile telemetry of the engine's <c>stats</c> answer (zapret-gui's profile telemetry): geneva
+    /// counts the whole process, so a profile's packets come from the live flows (<c>ext_flows</c>, kept growing
+    /// over the flows' deaths) and its "worked" from the trees its strategy holds.
+    /// </summary>
+    private async Task AddEngineProfilesAsync(JsonObject stats, CancellationToken ct)
+    {
+        JsonObject? flows = null;
+        try
+        {
+            flows = await SendControlAsync(_engine!, new JsonObject { ["id"] = 2, ["cmd"] = "ext_flows", ["limit"] = 1000 }, ct);
+        }
+        catch (Exception e) when (e is IOException or SocketException or GenevaStartException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            // the packets grow on the next slice; the trees are already in the stats answer
+        }
+        var grown = flows is null ? new Dictionary<string, GenevaEngine.FlowStat>(StringComparer.Ordinal) : _engineFlows.Feed(flows);
+        var trees = new List<(string Tree, long Fired)>();
+        foreach (var name in new[] { "out_trees", "in_trees" })
+            if (stats[name] is JsonArray arr)
+                foreach (var t in arr.OfType<JsonObject>())
+                    if (t["tree"]?.GetValue<string>() is { } tree)
+                        trees.Add((tree, (long?)t["fired"] ?? 0));
+        var list = new JsonArray();
+        foreach (var p in _engineProfiles)
+        {
+            var g = grown.GetValueOrDefault(p.Name, new GenevaEngine.FlowStat(0, 0, 0));
+            var cum = _enginePkts.TryGetValue(p.Name, out var c) ? c : (0, 0);
+            cum = (cum.Item1 + g.Out, cum.Item2 + g.In);
+            _enginePkts[p.Name] = cum;
+            list.Add(new JsonObject
+            {
+                ["name"] = p.Name,
+                ["strategy"] = p.Strategy,
+                ["pkts_out"] = cum.Item1,
+                ["pkts_in"] = cum.Item2,
+                ["flows"] = g.Flows,
+                ["triggered"] = GenevaEngine.TriggeredOf(p.Strategy, trees),
+            });
+        }
+        stats["profiles"] = list;
     }
 
     private static AutoTarget? ToTarget(GenevaAutoTarget t)

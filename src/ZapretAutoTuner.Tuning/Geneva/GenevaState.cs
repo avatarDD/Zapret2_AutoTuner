@@ -133,6 +133,12 @@ public sealed record GenevaState
     /// </summary>
     public int AutoGroups { get; init; } = AutoRules.DefaultMaxGroups;
 
+    /// <summary>
+    /// The profile engine's threads (<c>--ext-workers</c>, geneva_c's feature <c>ext_workers</c>, Linux):
+    /// the queues the firewall hands the packets to. Windows runs one whatever is set.
+    /// </summary>
+    public int EngineWorkers { get; init; } = AutoRules.DefaultEngineWorkers;
+
     /// <summary>Imported strategies, oldest first: added next to the working ones, never replacing them.</summary>
     public List<GenevaImportedStrategy> Imported { get; init; } = [];
 

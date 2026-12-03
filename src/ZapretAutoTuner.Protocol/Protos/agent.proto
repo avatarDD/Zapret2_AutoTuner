@@ -55,10 +55,10 @@ service Agent {
   rpc GenevaControl (GenevaControlRequest) returns (GenevaControlReply);
   // What the Agent keeps: the version, the saved searches (resume) and the best strategies of the database.
   rpc GenevaInfo (GenevaInfoRequest) returns (GenevaInfoReply);
-  // The "Авто" mode (skill geneva, §9): the whole set of strategies and the traffic each one gets. The Agent runs one
-  // "geneva run" per strategy (queues 340-347, "--firewall none") and queues only that traffic to it (its own rules
-  // in the table of the engine firewall: addresses and ports, the first packets of each connection). An empty list
-  // stops them all. Replaces the previous set; a strategy that stays keeps its process.
+  // The "Авто" mode (skill geneva, §9): the whole set of strategies and the traffic each one gets. geneva_c 2.0.2
+  // (feature "ext_profile") runs them as profiles of one "geneva run --ext-profile" (queues 340-340+workers-1,
+  // "--firewall none"), a profile picks its packets with its ipset file and port filter; an older geneva_c gets one
+  // "geneva run" per strategy instead (queues 340-403). An empty list stops everything. Replaces the previous set.
   rpc GenevaAutoApply (GenevaAutoApplyRequest) returns (GenevaAutoApplyReply);
 
   // Stops everything, removes rules and exits.
@@ -343,6 +343,7 @@ message GenevaAutoApplyRequest {
   repeated string exclude_subnets = 3;        // never touched by the name-based process (VPN, proxy)
   repeated string exclude_domains = 4;
   bool observe = 5;                           // run geneva's detector (--ext-auto observe) beside the groups
+  int32 engine_workers = 6;                   // the profile engine's --ext-workers (1-64, 0: the Agent's default)
 }
 
 message GenevaAutoGroupState {
@@ -362,4 +363,11 @@ message GenevaAutoApplyReply {
   bool ext = 6;                  // geneva_c knows x-actions (ext_xact): zapret2's methods may be tried
   repeated string blobs = 7;     // zapret2's fakes every geneva with --ext gets (z2_ names): strategies may name them
   GenevaAutoGroupState observer = 8; // geneva's detector when it runs (ext_auto): ext_status through GenevaControl
+  bool engine = 9;               // the groups run as profiles of one "geneva run --ext-profile" (geneva_c 2.0.2)
+  repeated GenevaAutoProfileState profiles = 10; // that engine's profiles: a group's telemetry comes by its strategy
+}
+
+message GenevaAutoProfileState {
+  string name = 1;               // the profiles.ini section: "p1-tcp-..."
+  string strategy = 2;           // canonical (geneva check)
 }

@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using ZapretAutoTuner.Core.Diagnostics;
 using ZapretAutoTuner.Core.Geneva.Auto;
 using ZapretAutoTuner.Core.Programs;
@@ -414,6 +415,66 @@ public sealed class GenevaAutoTests
         Assert.Single(controller.Searches);
         Assert.Single(auto.View.Searches);
         Assert.Equal(8, Assert.Single(agent.Started, r => r.Mode == "evolve").Workers);
+        agent.Hold.SetResult();
+    }
+
+    [Fact]
+    public async Task On_the_engine_the_groups_share_one_process_and_its_stats_split_by_strategy()
+    {
+        var (controller, auto, agent, _, _) = Make((c, a) => a.AutoEngine = true);
+        await using var _c = controller;
+        await using var _a = auto;
+        await auto.EnableAsync(default);
+
+        await Until(() => auto.View.Services.Any(s => s.Key == "dns:8.8.8.8" && s.Status == AutoStatus.Applied));
+        // the apply asked for the engine's threads, and the group is a profile of the one process
+        GenevaAutoApplyRequest last;
+        lock (agent.AutoApplied)
+            last = agent.AutoApplied[^1];
+        Assert.Equal(4, last.EngineWorkers);
+        var g = Assert.Single(auto.View.Groups);
+        Assert.Equal("engine", g.Id);
+        Assert.Equal(340, g.Queue);
+
+        // the Agent's per-profile counters (built from ext_flows and the fired trees) reach the group by strategy
+        agent.EngineStats = new JsonObject
+        {
+            ["ok"] = true,
+            ["uptime_ms"] = 60000,
+            ["pkts_out"] = 50,
+            ["pkts_in"] = 10,
+            ["triggered"] = 5,
+            ["out_trees"] = new JsonArray(new JsonObject { ["tree"] = "dup(s,ttl:1)", ["fired"] = 5 }),
+            ["profiles"] = new JsonArray(new JsonObject
+            {
+                ["name"] = "p0-udp-s",
+                ["strategy"] = AutoCandidates.Dns[1],
+                ["pkts_out"] = 42,
+                ["pkts_in"] = 7,
+                ["flows"] = 2,
+                ["triggered"] = 5,
+            }),
+        };
+        await Until(() => auto.View.Groups.Single().Stats?.PktsOut == 42);
+        var st = auto.View.Groups.Single().Stats!;
+        Assert.Equal(7, st.PktsIn);
+        Assert.Equal(5, st.Triggered);
+    }
+
+    [Fact]
+    public async Task On_the_engine_the_searches_do_not_wait_for_free_groups()
+    {
+        // one strategy's worth of queues in the settings: the engine still searches both services at once,
+        // because a trial is one more profile of the one process, not a group of its own
+        var (controller, auto, agent, _, _) = Make((c, a) => a.AutoEngine = true, works: "nothing works",
+            saved: TwoBlockedResolvers() with { AutoSplit = true, AutoGroups = 1 });
+        agent.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var _c = controller;
+        await using var _a = auto;
+        await auto.EnableAsync(default);
+
+        await Until(() => controller.Searches.Count == 2, seconds: 60);
+        Assert.Equal(4, auto.View.SearchSlots);
         agent.Hold.SetResult();
     }
 

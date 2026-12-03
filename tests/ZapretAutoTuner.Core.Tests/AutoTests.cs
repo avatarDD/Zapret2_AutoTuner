@@ -495,6 +495,26 @@ public class AutoTests
     }
 
     [Fact]
+    public void The_engines_groups_go_past_the_queues_limit()
+    {
+        // 70 working strategies with an address each: the engine's profiles (maxGroups 200) keep them all, the
+        // older per-strategy queues (the ceiling of 64) would have cut at 64 whatever the caller asked
+        var book = new AutoBook();
+        book.Feed([.. Enumerable.Range(0, 70).Select(i => Sample($"web:s{i}.com", AutoHealth.Failed, T0, ip: $"203.0.113.{5 + i}"))], T0);
+        for (int i = 0; i < 70; i++)
+            book.Applied($"web:s{i}.com", $"[TCP:flags:PA]-fake{i}-| \\/", 400, T0);
+        List<string> left = [];
+        var groups = AutoPlan.Groups(book.Services, [], null, left, maxGroups: AutoRules.MaxProfiles);
+        Assert.Equal(70, groups.Count);
+        Assert.Empty(left);
+        // past the queues' 64 nothing more fits, trials included: the mode's own ceiling, not the user's setting
+        left.Clear();
+        groups = AutoPlan.Groups(book.Services, [], null, left, maxGroups: AutoRules.MaxGroupsLimit);
+        Assert.Equal(64, groups.Count);
+        Assert.Equal(6, left.Count);
+    }
+
+    [Fact]
     public void A_strategy_left_without_a_group_is_not_judged()
     {
         // its bypass is not running: its failing flows say nothing about the strategy

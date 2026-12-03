@@ -245,6 +245,13 @@ public static class AutoRules
     public const string ProfileFeature = "ext_profile";
 
     /// <summary>
+    /// geneva_c's feature of the engine's <c>--ext-workers</c> (<c>geneva version --json</c>, Linux only): the
+    /// firewall hands the packets to a span of queues, one per worker. Not the evolve probe's
+    /// <c>external_workers</c> (<see cref="ZapretAutoTuner.Tools.GenevaBundle.ExternalWorkersFeature"/>).
+    /// </summary>
+    public const string EngineWorkersFeature = "ext_workers";
+
+    /// <summary>
     /// geneva_c 2.0.2's feature of hot profile updates (<c>ctl reload</c>, <c>set_strategy profile=</c>): without it a
     /// changed strategy restarts the engine process.
     /// </summary>

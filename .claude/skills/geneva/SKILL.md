@@ -357,11 +357,36 @@ Agent `GenevaManager.AutoApplyAsync` (gRPC `GenevaAutoApply`).
    `HandshakesAsync`); сайт хранит два ClientHello разной длины
    (`Replay`/`ReplayAlt`, например Chrome с Kyber и без).
 6. **Применение.** Активные сервисы (`Applied`, `Degraded`) группируются
-   по стратегии; групп не больше настройки «Стратегий одновременно»
-   (`GenevaState.AutoGroups`, по умолчанию `AutoRules.DefaultMaxGroups` = 16,
-   до `AutoRules.MaxGroupsLimit` = 64), одна `geneva run`
-   на группу, очереди 340–403 (`AutoRules.GroupQueue`), 64 слота. «По имени» — очередь 404, детектор — 405. Группы сверх
-   лимита (самые маленькие) не запускаются: их сервисы попадают в
+   по стратегии. geneva_c 2.0.2+ (фича `ext_profile`) — движок профилей:
+   ВСЕ группы — профили ОДНОГО процесса `geneva run --ext-profile
+   profiles.ini` (без `-s`/`-f`: профиль №1 из команды ловил бы все
+   пакеты раньше файла; очередь 340, `--ext-workers` = настройка
+   «Потоков движка» 1–64 — только Linux с фичей `ext_workers`, на
+   Windows один), до `AutoRules.MaxProfiles` = 200; профиль =
+   `filter-tcp/udp` порты + `ipset` ips-N.txt адреса + `strategy-file`
+   (`AutoPlan.Profiles`: пробные первыми, адресные перед port-only).
+   Файлы профилей (ips-N/strategy-N/profiles.ini) переписываются
+   при КАЖДОМ apply до ctl-команды: `reload` и `reload_lists` читают
+   их с диска, пропуск записи оставил бы движку старые адреса при уже
+   сменённых правилах firewall.
+   Подпись процесса = workers + имена профилей: сменились набор, порты
+   или фильтр — рестарт; сменились стратегии — `ctl reload` (фича
+   `ext_profile_runtime`, иначе рестарт); только адреса —
+   `reload_lists`. Windows: один union-фильтр `--filter-file`
+   (`set_filter` на смене целей, `--first`); Linux: правило на каждую
+   цель, все на очереди 340..340+workers-1 (`NftQueueRule.QueueSpan`).
+   Телеметрия: ответ `stats` Agent дополняет массивом `profiles` —
+   дельты `ext_flows` по потокам профиля плюс fired деревья
+   `out_trees`/`in_trees` (дерево считается профилю, если его строка
+   целиком входит в стратегию профиля), режим раскладывает их по
+   группам, один опрос на процесс. Подборы не конкурируют с рабочими:
+   слоты = `AutoSearches` без вычета групп. Старая geneva_c (без
+   `ext_profile`) — одна `geneva run` на группу, очереди 340–403
+   (`AutoRules.GroupQueue`), 64 слота, групп не больше настройки
+   «Стратегий одновременно» (`GenevaState.AutoGroups`, по умолчанию
+   `AutoRules.DefaultMaxGroups` = 16, до `AutoRules.MaxGroupsLimit` =
+   64). Группы сверх лимита
+   (самые маленькие) не запускаются: их сервисы попадают в
    `AutoPlan.Groups(…, left)`, и страница пишет об этом в «Проблемах».
    Их ключи лежат в `AutoBook.LeftOut`: такие сервисы не судятся (потоки,
    детектор, плановая проверка, проба деградировавшего), пока не получат

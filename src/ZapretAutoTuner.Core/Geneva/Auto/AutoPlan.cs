@@ -84,11 +84,17 @@ public static class AutoPlan
     /// The groups with several strategies on trial at once (the "Авто" mode's searches side by side), one per service.
     /// The tried strategies come first: an address two trials share goes to the first. <paramref name="left"/> gets the
     /// applied services whose group did not fit in <paramref name="maxGroups"/>: their strategy runs nowhere.
+    /// <paramref name="maxGroups"/> is the caller's policy: the one-process engine takes up to <see
+    /// cref="AutoRules.MaxProfiles"/> (200, geneva_c's own limit is 255), the per-strategy fallback at most <see
+    /// cref="AutoRules.MaxGroupsLimit"/> (64, one queue per strategy).
     /// </summary>
     public static List<AutoGroup> Groups(IEnumerable<AutoService> services, IReadOnlyList<(AutoService Service, string Strategy)> trials,
         IReadOnlySet<string>? byName = null, List<string>? left = null, int maxGroups = AutoRules.DefaultMaxGroups)
     {
-        maxGroups = Math.Clamp(maxGroups, 1, AutoRules.MaxGroupsLimit);
+        maxGroups = Math.Clamp(maxGroups, 1, AutoRules.MaxServices);
+        // the absolute ceiling of the mode the caller plans for: the engine's profiles (200, its maxGroups) or the
+        // older per-strategy queues (64, whatever the user set below it) — past it even a trial goes to left
+        int ceiling = Math.Max(maxGroups, AutoRules.MaxGroupsLimit);
         var tried = trials.Select(t => t.Service.Key).ToHashSet(StringComparer.Ordinal);
         var triedPairs = trials.Select(t => (t.Strategy, t.Service.Key)).ToHashSet();
         var active = services.Where(s => s.IsActive && !tried.Contains(s.Key))
@@ -157,9 +163,9 @@ public static class AutoPlan
             }
             if (targets.Count == 0)
                 continue;
-            // the cap gives way to trials (they come first, a few at most): a trial left without a group would be judged
-            // as not working; the absolute cap is the queues' (340–403), not the settings'
-            if (result.Count >= maxGroups && !IsTrial(g) || result.Count >= AutoRules.MaxGroupsLimit)
+            // the cap gives way to trials (they come first, a few at most): a trial left without a group would be
+            // judged as not working; the ceiling above keeps even them within the mode's own limit
+            if (result.Count >= maxGroups && !IsTrial(g) || result.Count >= ceiling)
             {
                 left?.AddRange(g.Services.Where(k => !tried.Contains(k)));
                 continue;

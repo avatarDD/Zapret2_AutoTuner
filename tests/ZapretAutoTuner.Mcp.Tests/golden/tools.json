@@ -1464,7 +1464,7 @@
     "name": "geneva_auto_lists",
     "scope": "control",
     "confirms": false,
-    "description": "Reads or replaces the user's lists for geneva: important and unimportant services of the \"Авто\" mode, no_search — services no bypass is looked for (they leave the problems; an applied strategy stays), and excluded — never touched by any geneva bypass (a VPN or proxy server). important, unimportant and no_search take domains (with subdomains), zones (*.ru), patterns (*google*), addresses, subnets and AS numbers (AS12389, its announced prefixes are fetched from RIPEstat, only the number is sent); excluded takes domains, addresses and subnets only. A list left out stays as it is. Also whether site strategies are applied by name (geneva_c 2.0), whether the search threads are split between several services searched at once, and how many strategies are applied at once.",
+    "description": "Reads or replaces the user's lists for geneva: important and unimportant services of the \"Авто\" mode, no_search — services no bypass is looked for (they leave the problems; an applied strategy stays), and excluded — never touched by any geneva bypass (a VPN or proxy server). important, unimportant and no_search take domains (with subdomains), zones (*.ru), patterns (*google*), addresses, subnets and AS numbers (AS12389, its announced prefixes are fetched from RIPEstat, only the number is sent); excluded takes domains, addresses and subnets only. A list left out stays as it is. Also whether site strategies are applied by name (geneva_c 2.0), whether the search threads are split between several services searched at once, how many strategies are applied at once, and the profile engine's threads (geneva_c 2.0.2).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1522,7 +1522,13 @@
         },
         "max_groups": {
           "type": "integer",
-          "description": "Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues); each search side by side needs one for its trials",
+          "description": "Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues) — with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "engine_workers": {
+          "type": "integer",
+          "description": "The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 4, up to 64; Windows stays single-threaded",
           "minimum": 1,
           "maximum": 64
         }

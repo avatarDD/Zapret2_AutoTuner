@@ -23,6 +23,34 @@ public sealed class AutoPageTests : IAsyncLifetime
     /// <summary>The host stays open, as in <see cref="ViewsTests"/>.</summary>
     public Task DisposeAsync() => Task.CompletedTask;
 
+    [Fact]
+    public void The_engine_workers_advice_follows_the_cores_and_the_memory()
+    {
+        // a roomy PC: the cores and the 8-cap decide
+        Assert.Equal(8, AutoViewModel.SuggestedEngineWorkers(cpu: 16, availMb: 64 * 1024));
+        Assert.Equal(4, AutoViewModel.SuggestedEngineWorkers(cpu: 4, availMb: 11 * 1024));
+        // a tight one: a worker costs about 4 MB and 24 MB stay in reserve
+        Assert.Equal(2, AutoViewModel.SuggestedEngineWorkers(cpu: 8, availMb: 32));
+        Assert.Equal(1, AutoViewModel.SuggestedEngineWorkers(cpu: 8, availMb: 20));
+        // memory unknown: a PC lets the cores decide (zapret-gui, a router app, plays safe with 1)
+        Assert.Equal(8, AutoViewModel.SuggestedEngineWorkers(cpu: 16, availMb: 0));
+        Assert.Equal(1, AutoViewModel.SuggestedEngineWorkers(cpu: 1, availMb: 0));
+    }
+
+    [Fact]
+    public void The_meminfo_parser_takes_the_number_before_the_unit()
+    {
+        // a real /proc/meminfo line: the trailing kB unit used to break the parse
+        Assert.Equal(10911, AutoViewModel.ParseMeminfoMb(["MemAvailable:   11173028 kB"]));
+        // an older kernel without MemAvailable falls back to MemFree
+        Assert.Equal(7424, AutoViewModel.ParseMeminfoMb(["MemFree:   7602468 kB", "MemTotal:  16706288 kB"]));
+        // both present: MemAvailable wins
+        Assert.Equal(10911, AutoViewModel.ParseMeminfoMb(["MemFree:   7602468 kB", "MemAvailable:   11173028 kB"]));
+        // nothing readable: no memory is known
+        Assert.Equal(0, AutoViewModel.ParseMeminfoMb(["MemTotal:  16706288 kB"]));
+        Assert.Equal(0, AutoViewModel.ParseMeminfoMb([]));
+    }
+
     private static AutoRowData Row(string key, string status = "блокировка", string detail = "") =>
         new(key, key, status, detail, "", "#D0443E", true, "", false, false, "закрепить");
 

@@ -2088,8 +2088,8 @@
   "Strategies at once"
  ],
  "help.max_groups": [
-  "Сколько разных стратегий «Авто» применяет одновременно: на каждую запускается свой процесс geneva. Подбору тоже нужно место: пока стратегия проверяется, она занимает одно из них. Если работающих стратегий больше, самые редкие не применяются, и страница об этом предупреждает. По умолчанию 16, можно поднять до 300 — столько сервисов «Авто» вообще помнит.\nПример: 16 и 14 работающих стратегий — рядом идут не больше 2 подборов.",
-  "How many different strategies \"Auto\" applies at once: each gets a geneva process of its own. A search needs a place too: a strategy on trial takes one. With more working strategies the rarest ones are not applied, and the page warns about it. 16 by default, up to 300 — as many services as \"Auto\" keeps at all.\nExample: 16 and 14 working strategies — at most 2 searches side by side."
+  "Сколько разных стратегий «Авто» применяет одновременно: на каждую запускается свой процесс geneva. Подбору тоже нужно место: пока стратегия проверяется, она занимает одно из них. Если работающих стратегий больше, самые редкие не применяются, и страница об этом предупреждает. По умолчанию 16, можно поднять до 64 — столько очередей geneva под них отведено.\nПример: 16 и 14 работающих стратегий — рядом идут не больше 2 подборов.",
+  "How many different strategies \"Auto\" applies at once: each gets a geneva process of its own. A search needs a place too: a strategy on trial takes one. With more working strategies the rarest ones are not applied, and the page warns about it. 16 by default, up to 64 — as many geneva queues as there are for them.\nExample: 16 and 14 working strategies — at most 2 searches side by side."
  ],
  "auto.trying_known": [
   "пробую известные стратегии по одной: {1} из {2} · {0}",

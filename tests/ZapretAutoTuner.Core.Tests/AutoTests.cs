@@ -558,14 +558,143 @@ public class AutoTests
     [Fact]
     public void Group_queues_skip_the_name_based_process_and_the_detector()
     {
-        var queues = Enumerable.Range(0, AutoRules.MaxServices).Select(AutoRules.GroupQueue).ToList();
+        var queues = Enumerable.Range(0, AutoRules.MaxGroupsLimit).Select(AutoRules.GroupQueue).ToList();
         Assert.Equal(340, queues[0]);
-        Assert.Equal(347, queues[7]);
-        Assert.Equal(350, queues[8]);
+        Assert.Equal(341, queues[1]);
+        Assert.Equal(403, queues[^1]);
         Assert.Equal(queues.Count, queues.Distinct().Count());
         Assert.DoesNotContain(AutoRules.HostQueue, queues);
         Assert.DoesNotContain(AutoRules.ObserveQueue, queues);
-        Assert.All(queues, q => Assert.InRange(q, 340, 65535));
+        // behind the groups' range: the name-based process and the detector
+        Assert.Equal(404, AutoRules.HostQueue);
+        Assert.Equal(405, AutoRules.ObserveQueue);
+        // no queue past the range: the caller reports no free queue
+        Assert.Equal(0, AutoRules.GroupQueue(AutoRules.MaxGroupsLimit));
+        Assert.Equal(0, AutoRules.GroupQueue(-1));
+    }
+
+    [Fact]
+    public void Profiles_split_address_and_port_targets_of_one_strategy()
+    {
+        var web = new AutoTarget { Addresses = [IPAddress.Parse("203.0.113.1")], TcpPorts = "443" };
+        var peer = new AutoTarget { ByLocalPort = true, TcpPorts = "6881" };
+        var groups = new List<AutoGroup> { new("[TCP:flags:PA]-fragment{tcp:34}-|", ["web:a.com", "p2p:x"], [web, peer]) };
+        var profiles = AutoPlan.Profiles(groups);
+        Assert.Equal(2, profiles.Count);
+        // the address profile first, the peer second
+        Assert.Single(profiles[0].Targets);
+        Assert.False(profiles[0].PortOnly);
+        Assert.Equal([IPAddress.Parse("203.0.113.1")], profiles[0].Addresses);
+        Assert.Equal("443", profiles[0].TcpPorts);
+        Assert.Equal("", profiles[0].UdpPorts);
+        Assert.True(profiles[1].PortOnly);
+        Assert.Empty(profiles[1].Addresses);
+        // a local port is the client's: it never lands in the profile's port filter
+        Assert.Equal("", profiles[1].TcpPorts);
+        Assert.Equal("tcp", profiles[1].PortProto);
+        // the name carries the place, transport, kind and the strategy's head
+        Assert.StartsWith("p1-tcp-", profiles[0].Name);
+        Assert.Contains("fragment_tcp_34", profiles[0].Name);
+        Assert.StartsWith("p2-tcp-peer-", profiles[1].Name);
+        // one strategy, one peer: nothing to split
+        Assert.Single(AutoPlan.Profiles(new List<AutoGroup> { new("[TCP:flags:PA]-fragment{tcp:34}-|", ["web:a.com"], [web]) }));
+        Assert.Single(AutoPlan.Profiles(new List<AutoGroup> { new("[TCP:flags:PA]-fragment{tcp:34}-|", ["p2p:x"], [peer]) }));
+        Assert.Empty(AutoPlan.Profiles(new List<AutoGroup> { new("[TCP:flags:PA]-fragment{tcp:34}-|", ["web:a.com"], []) }));
+    }
+
+    [Fact]
+    public void Profile_names_are_one_ascii_word_and_udp_profiles_say_so()
+    {
+        Assert.StartsWith("p1-udp", AutoPlan.ProfileName("[UDP:dport:443]-fake{ttl=1}-|", 1, udp: true));
+        Assert.StartsWith("p12-tcp-peer-", AutoPlan.ProfileName("[TCP:flags:PA]-fake{ttl=1}-|", 12, udp: false, kind: "peer"));
+        // spaces and brackets cannot break the ini's section name; 40 characters of the strategy at most
+        var longName = AutoPlan.ProfileName("[TCP:flags:PA]-x fake{ttl=1}-| " + new string('a', 60), 1, udp: false);
+        Assert.DoesNotContain(' ', longName);
+        Assert.DoesNotContain(']', longName);
+        Assert.True(longName.Length <= 60);
+        // a strategy of nothing printable at all still names the profile
+        Assert.EndsWith("-s", AutoPlan.ProfileName("///", 1, udp: false));
+    }
+
+    [Fact]
+    public void Profile_ini_uses_port_filters_ipset_files_and_strategy_files()
+    {
+        static AutoTarget Target(bool peer = false, string tcp = "443", string udp = "") =>
+            peer ? new AutoTarget { ByLocalPort = true, TcpPorts = tcp, UdpPorts = udp } :
+                new AutoTarget { Addresses = [IPAddress.Parse("203.0.113.4")], TcpPorts = tcp, UdpPorts = udp };
+        var groups = new List<AutoGroup>
+        {
+            new("[TCP:flags:PA]-fragment{tcp:34}-|", ["web:a.com"], [Target()]),
+            new("[UDP:dport:443]-fake{ttl=1}-|", ["quic:b.com"], [Target(tcp: "", udp: "443"), Target(peer: true, tcp: "", udp: "443")]),
+        };
+        var profiles = AutoPlan.Profiles(groups);
+        var ini = AutoPlan.ProfileIni(profiles, "/engine");
+        Assert.Contains("[profile p1-tcp-", ini);
+        Assert.Contains("fragment_tcp_34", ini);
+        Assert.Contains("filter-tcp = 443\n", ini);
+        Assert.Contains("ipset = /engine/ips-0.txt\n", ini);
+        Assert.Contains("strategy-file = /engine/strategy-0.txt\n", ini);
+        // the quic profile: udp only, its own files
+        Assert.Contains("filter-udp = 443\n", ini);
+        Assert.DoesNotContain("filter-tcp = 1-65535", ini);
+        // the peer profile: no addresses, so no ipset; all ports of the one protocol it names
+        Assert.Contains("filter-udp = 1-65535\n", ini);
+        var peerStart = ini.IndexOf("[profile p3-udp-peer-", StringComparison.Ordinal);
+        Assert.True(peerStart > 0);
+        Assert.DoesNotContain("ipset", ini[peerStart..]);
+    }
+
+    [Fact]
+    public void Profiles_union_the_port_filters_and_merge_addresses()
+    {
+        var t1 = new AutoTarget { Addresses = [IPAddress.Parse("203.0.113.1")], TcpPorts = "443" };
+        var t2 = new AutoTarget { Addresses = [IPAddress.Parse("203.0.113.2"), IPAddress.Parse("203.0.113.1")], TcpPorts = "80,443" };
+        var groups = new List<AutoGroup> { new("[TCP:flags:PA]-fragment{tcp:34}-|", ["web:a.com", "web:b.com"], [t1, t2]) };
+        var profile = AutoPlan.Profiles(groups).Single();
+        Assert.Equal("80,443", profile.TcpPorts);
+        Assert.Equal(2, profile.Addresses.Count);
+    }
+
+    [Fact]
+    public void Profiles_put_the_port_only_ones_behind_every_address_profile()
+    {
+        // geneva gives a packet to the first profile that matches, in the ini's order: a port-only profile takes any
+        // address (its filter is all ports of a protocol, no ipset), so it would swallow the traffic of every address
+        // profile behind it (zapret-gui's test_peer_profile_goes_last)
+        var peer = new AutoTarget { ByLocalPort = true, TcpPorts = "6881" };
+        var site = new AutoTarget { Addresses = [IPAddress.Parse("203.0.113.9")], TcpPorts = "443" };
+        var groups = new List<AutoGroup>
+        {
+            new("[TCP:flags:PA]-fake{ttl=1}-|", ["p2p:x"], [peer]),
+            new("[TCP:flags:PA]-fragment{tcp:34}-|", ["web:a.com"], [site]),
+        };
+        var profiles = AutoPlan.Profiles(groups);
+        Assert.Equal(2, profiles.Count);
+        Assert.False(profiles[0].PortOnly);
+        Assert.True(profiles[1].PortOnly);
+        // the numbering follows the final order, so the files (ips-N/strategy-N) match the ini's sections
+        Assert.StartsWith("p1-tcp-", profiles[0].Name);
+        Assert.StartsWith("p2-tcp-peer-", profiles[1].Name);
+    }
+
+    [Fact]
+    public void PortsUnion_skips_only_the_parts_that_do_not_parse()
+    {
+        // a malformed part must not drop the whole spec: the profile's filter would then silently widen to all ports
+        Assert.Equal("443", AutoPlan.PortsUnion(["443", "~80"]));
+        Assert.Equal("80,443", AutoPlan.PortsUnion(["80,~x,443", ""]));
+        Assert.Equal("", AutoPlan.PortsUnion(["~80"]));
+        Assert.Equal("1000-1002,2000", AutoPlan.PortsUnion(["1000-1002", "2000"]));
+    }
+
+    [Fact]
+    public void Profiles_stop_at_the_limit()
+    {
+        var groups = Enumerable.Range(0, AutoRules.MaxProfiles).Select(i =>
+            new AutoGroup($"[TCP:flags:PA]-fragment{{tcp:{i}}}-|", [$"web:a{i}.com"],
+                [new AutoTarget { Addresses = [IPAddress.Parse($"203.0.113.{i % 250 + 1}")], TcpPorts = "443" }])).ToList();
+        Assert.Equal(AutoRules.MaxProfiles, AutoPlan.Profiles(groups).Count);
+        Assert.Equal(3, AutoPlan.Profiles(groups, maxProfiles: 3).Count);
     }
 
     [Fact]

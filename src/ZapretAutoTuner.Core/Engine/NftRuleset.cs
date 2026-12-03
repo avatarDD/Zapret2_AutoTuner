@@ -38,6 +38,12 @@ public sealed record NftQueueRule
 
     /// <summary>The ports are the client's local ports (a peer-to-peer program's port), not the server's.</summary>
     public bool BySourcePort { get; init; }
+
+    /// <summary>
+    /// How many queues the target's packets balance over (<c>queue num N-M</c>): the profile engine's process listens
+    /// to a span of queues (<c>--ext-workers N</c>, the kernel hashes the flows over them). 1: a single queue.
+    /// </summary>
+    public int QueueSpan { get; init; } = 1;
 }
 
 /// <summary>
@@ -107,18 +113,22 @@ public static class NftRuleset
         var portDir = outgoing != r.BySourcePort ? "dport" : "sport";
         var ct = outgoing ? "ct original packets" : "ct reply packets";
         var skip = r.SkipMark == 0 ? "" : $"meta mark & 0x{r.SkipMark.ToString("X8", CultureInfo.InvariantCulture)} == 0 ";
+        // a span of queues (the profile engine's workers) balances the flows; nft writes one queue or a range
+        var qnum = r.QueueSpan > 1
+            ? $"{r.QueueNum.ToString(CultureInfo.InvariantCulture)}-{(r.QueueNum + r.QueueSpan - 1).ToString(CultureInfo.InvariantCulture)}"
+            : r.QueueNum.ToString(CultureInfo.InvariantCulture);
         foreach (var match in addrMatches)
         {
             var addr = skip + match;
             if (r.TcpPorts.Length > 0)
             {
                 int n = outgoing ? r.TcpOutPackets : r.TcpInPackets;
-                sb.Append($"    {addr}tcp {portDir} {{ {NftPorts(r.TcpPorts)} }} {ct} 1-{n} queue num {r.QueueNum} bypass\n");
+                sb.Append($"    {addr}tcp {portDir} {{ {NftPorts(r.TcpPorts)} }} {ct} 1-{n} queue num {qnum} bypass\n");
             }
             if (r.UdpPorts.Length > 0)
             {
                 int n = outgoing ? r.UdpOutPackets : r.UdpInPackets;
-                sb.Append($"    {addr}udp {portDir} {{ {NftPorts(r.UdpPorts)} }} {ct} 1-{n} queue num {r.QueueNum} bypass\n");
+                sb.Append($"    {addr}udp {portDir} {{ {NftPorts(r.UdpPorts)} }} {ct} 1-{n} queue num {qnum} bypass\n");
             }
         }
     }

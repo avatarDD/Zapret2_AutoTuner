@@ -286,7 +286,7 @@ Agent `GenevaManager.AutoApplyAsync` (gRPC `GenevaAutoApply`).
    же сайта — `Fallback`, ничего не делается. Второй источник — детектор
    geneva (geneva_c с фичами `ext` и `ext_auto`): Agent держит рядом с
    группами `run --ext --ext-auto observe -s "\/" -p 9` (трафик не
-   меняет; Linux — очередь 349, NFLOG-правила geneva снимаются при выходе;
+   меняет; Linux — очередь 405, NFLOG-правила geneva снимаются при выходе;
    Windows — `--priority 1000`, хэндл SNIFF выше всех групп), режим раз в
    цикл читает `ext_status` (`GenevaAuto.Detected`). Ключ `impaired` с
    классом `THROTTLE` (полка скорости) или `FREEZE_N` (замирание на
@@ -359,8 +359,8 @@ Agent `GenevaManager.AutoApplyAsync` (gRPC `GenevaAutoApply`).
 6. **Применение.** Активные сервисы (`Applied`, `Degraded`) группируются
    по стратегии; групп не больше настройки «Стратегий одновременно»
    (`GenevaState.AutoGroups`, по умолчанию `AutoRules.DefaultMaxGroups` = 16,
-   до `MaxServices` = 300), одна `geneva run`
-   на группу, очереди 340–347, затем с 350 (`AutoRules.GroupQueue`). Группы сверх
+   до `AutoRules.MaxGroupsLimit` = 64), одна `geneva run`
+   на группу, очереди 340–403 (`AutoRules.GroupQueue`), 64 слота. «По имени» — очередь 404, детектор — 405. Группы сверх
    лимита (самые маленькие) не запускаются: их сервисы попадают в
    `AutoPlan.Groups(…, left)`, и страница пишет об этом в «Проблемах».
    Их ключи лежат в `AutoBook.LeftOut`: такие сервисы не судятся (потоки,
@@ -389,7 +389,7 @@ Agent `GenevaManager.AutoApplyAsync` (gRPC `GenevaAutoApply`).
    ответе Agent). **По имени** (geneva_c 2.0 с `ext`, `ext_profile`,
    `ext_lists`, `ext_l7`; на Windows ещё `filter`): кроме групп Agent
    держит один процесс `run --ext --ext-profile profiles.ini
-   --ext-ipcache-hostname` (Linux — очередь 348, ключ правил
+   --ext-ipcache-hostname` (Linux — очередь 404, ключ правил
    `geneva-auto/~host` идёт последним; Windows — `--priority -100`) на
    TCP 80/443 (+ UDP 443 при `ext_crypto`), который не трогает адреса групп
    (`exclude-ip.txt`) и исключения пользователя, а сайтам применяет их

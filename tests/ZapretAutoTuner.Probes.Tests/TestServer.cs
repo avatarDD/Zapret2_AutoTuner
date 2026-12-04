@@ -266,8 +266,14 @@ internal sealed class TestServer : IAsyncDisposable
             }
 
             int sent = 0;
-            var chunk = new byte[4000];
+            // pacing wants a fine granularity: a coarse chunk under a loaded CI turns whole probe
+            // windows thin or fat and the shelf shape (RateShelf) breaks on the jitter
+            var chunk = new byte[RatePerSecond > 0 ? 1000 : 4000];
             Array.Fill(chunk, (byte)'z');
+            // self-correcting schedule: a Task.Delay cost per chunk accumulates the pool's overshoot and
+            // sinks the average; against a stopwatch a late chunk leaves without a wait and the average holds
+            var pace = System.Diagnostics.Stopwatch.StartNew();
+            var nextDue = TimeSpan.Zero;
             while (sent < BodyBytes)
             {
                 int n = Math.Min(chunk.Length, BodyBytes - sent);
@@ -291,7 +297,10 @@ internal sealed class TestServer : IAsyncDisposable
                 if (RatePerSecond > 0)
                 {
                     await stream.FlushAsync(_cts.Token);
-                    await Task.Delay(TimeSpan.FromSeconds((double)n / RatePerSecond), _cts.Token);
+                    nextDue += TimeSpan.FromSeconds((double)n / RatePerSecond);
+                    var due = nextDue - pace.Elapsed;
+                    if (due > TimeSpan.Zero)
+                        await Task.Delay(due, _cts.Token);
                 }
             }
             if (Chunked)

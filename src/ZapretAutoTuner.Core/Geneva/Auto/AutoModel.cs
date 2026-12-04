@@ -188,8 +188,19 @@ public static class AutoRules
     /// <summary>When a degraded service whose server did not answer with the bypass is probed again.</summary>
     public static TimeSpan TimeoutRecheck { get; } = TimeSpan.FromMinutes(5);
 
-    /// <summary>The first pause before a search that found nothing runs again; it doubles up to <see cref="MaxRetryPause"/>.</summary>
+    /// <summary>
+    /// When a search that found nothing runs again: the first pause, then doubled, with
+    /// <see cref="MaxRetryPause"/> as the ceiling. The "Кулдаун повторного подбора" checkbox turns it off — every
+    /// service then retries every <see cref="RetryPauseFlat"/> — and an important one never waits it at all
+    /// (<see cref="RetryPauseImportant"/>, zapret-gui v0.27.00).
+    /// </summary>
     public static TimeSpan RetryPause { get; } = TimeSpan.FromHours(1);
+
+    /// <summary>The pause with the cooldown checkbox off: every service retries this soon (zapret-gui v0.27.00).</summary>
+    public static TimeSpan RetryPauseFlat { get; } = TimeSpan.FromMinutes(15);
+
+    /// <summary>An important service's pause: flat, never the growing cooldown (zapret-gui v0.27.00).</summary>
+    public static TimeSpan RetryPauseImportant { get; } = TimeSpan.FromMinutes(30);
 
     public static TimeSpan MaxRetryPause { get; } = TimeSpan.FromHours(24);
 
@@ -211,13 +222,63 @@ public static class AutoRules
     public const int DefaultMaxGroups = 16;
 
     /// <summary>
-    /// The queue of the group in place <paramref name="i"/>: 340–347, then from 350 on (348 and 349 are the name-based
-    /// process's and the detector's).
+    /// The highest number of groups the fallback asks for: a group is a queue, and the queues are
+    /// <see cref="EngineQueueBase"/>…<see cref="EngineQueueBase"/> + <see cref="EngineQueues"/> − 1 (340–403). A geneva_c
+    /// with profiles (<see cref="ProfileFeature"/>) does not need groups: every strategy is a profile of one process,
+    /// and the working strategies are bounded by <see cref="MaxProfiles"/> instead.
     /// </summary>
-    public static int GroupQueue(int i) => i < 8 ? 340 + i : 350 + (i - 8);
+    public const int MaxGroupsLimit = 64;
 
-    /// <summary>Known strategies tried on a blocked service before geneva's search.</summary>
-    public const int MaxQuickCandidates = 12;
+    /// <summary>The first queue of the "Авто" mode's traffic: the groups' (fallback), or the engine process's span.</summary>
+    public const int EngineQueueBase = 340;
+
+    /// <summary>
+    /// How many queues the "Авто" mode owns for its groups and the engine's workers: 340–403 (zapret-gui's layout).
+    /// <see cref="HostQueue"/> and <see cref="ObserveQueue"/> stand right behind them.
+    /// </summary>
+    public const int EngineQueues = 64;
+
+    /// <summary>
+    /// The queue of the group in place <paramref name="i"/>: <see cref="EngineQueueBase"/> on, at most
+    /// <see cref="EngineQueues"/> of them (0 past the end: no queue). The name-based process's and the detector's
+    /// queues stand behind the groups' range.
+    /// </summary>
+    public static int GroupQueue(int i) => i >= 0 && i < EngineQueues ? EngineQueueBase + i : 0;
+
+    /// <summary>
+    /// Profiles of the engine process (<c>geneva run --ext-profile</c>, geneva_c 2.0): one per strategy (and one more
+    /// for its port-only targets), instead of a process each. geneva's own limit is 255 (XPROF_MAX); zapret-gui holds
+    /// 200.
+    /// </summary>
+    public const int MaxProfiles = 200;
+
+    /// <summary>geneva_c 2.0's feature that makes the profile engine possible (<c>geneva version --json</c>).</summary>
+    public const string ProfileFeature = "ext_profile";
+
+    /// <summary>
+    /// geneva_c's feature of the engine's <c>--ext-workers</c> (<c>geneva version --json</c>, Linux only): the
+    /// firewall hands the packets to a span of queues, one per worker. Not the evolve probe's
+    /// <c>external_workers</c> (<see cref="ZapretAutoTuner.Tools.GenevaBundle.ExternalWorkersFeature"/>).
+    /// </summary>
+    public const string EngineWorkersFeature = "ext_workers";
+
+    /// <summary>
+    /// geneva_c 2.0.2's feature of hot profile updates (<c>ctl reload</c>, <c>set_strategy profile=</c>): without it a
+    /// changed strategy restarts the engine process.
+    /// </summary>
+    public const string ProfileRuntimeFeature = "ext_profile_runtime";
+
+    /// <summary>
+    /// The engine process's threads (<c>--ext-workers</c>): each listens to its own queue of the span, so geneva
+    /// spreads the flows over them. geneva's limit is 64.
+    /// </summary>
+    public const int EngineWorkersMax = 64;
+
+    /// <summary>The engine threads unless the user sets them (<c>GenevaState.EngineWorkers</c>).</summary>
+    public const int DefaultEngineWorkers = 4;
+
+    /// <summary>Known strategies tried on a blocked service before geneva's search (zapret-gui's quick round).</summary>
+    public const int MaxQuickCandidates = 64;
 
     /// <summary>Packets per connection that go through geneva: the handshake and the first data, not the download.</summary>
     public const int OutPackets = 12;
@@ -233,13 +294,21 @@ public static class AutoRules
     public const int MoreGenerations = 5;
 
     /// <summary>
+    /// An important service's search runs deeper before it gives up (zapret-gui v0.27.00), and its continuation
+    /// adds <see cref="MoreGenerationsImportant"/> instead.
+    /// </summary>
+    public const int GenerationsImportant = 25;
+
+    public const int MoreGenerationsImportant = 10;
+
+    /// <summary>
     /// Searches that found nothing in a row before the wider round: every known strategy and Geneva's library on the
     /// service's traffic, then a new, bigger search with more layers (<see cref="WidePopulation"/>).
     /// </summary>
     public const int WideAfter = 2;
 
-    /// <summary>Strategies the wider round tries on the service's traffic before its search.</summary>
-    public const int MaxWideCandidates = 40;
+    /// <summary>Strategies the wider round tries on the service's traffic before its search (zapret-gui's rest round).</summary>
+    public const int MaxWideCandidates = 192;
 
     public const int WidePopulation = 40;
 
@@ -266,8 +335,11 @@ public static class AutoRules
     /// <summary>zapret2's fakes a wider round tries (<see cref="AutoCandidates.XFor"/>); the next round takes the next ones.</summary>
     public const int FakesPerRound = 8;
 
-    /// <summary>The queue of the process that applies strategies by name: between the groups' 340–347 and 350 on.</summary>
-    public const int HostQueue = 348;
+    /// <summary>
+    /// The queue of the process that applies strategies by name: behind the groups' range
+    /// (<see cref="EngineQueueBase"/> + <see cref="EngineQueues"/> − 1 = 403, zapret-gui's layout).
+    /// </summary>
+    public const int HostQueue = 404;
 
     /// <summary>Ports whose connections the name-based process sees (TLS and HTTP; QUIC over UDP 443).</summary>
     public const string HostTcpPorts = "80,443";
@@ -277,8 +349,9 @@ public static class AutoRules
     /// <summary>
     /// The queue of geneva's detector (<c>run --ext --ext-auto observe</c>, geneva_c 2.0 with <c>ext_auto</c>): it
     /// changes no traffic, its engine takes only <see cref="ObservePort"/>, and its NFLOG group has the same number.
+    /// Behind the groups' range, one past the name-based process.
     /// </summary>
-    public const int ObserveQueue = 349;
+    public const int ObserveQueue = 405;
 
     /// <summary>The port the detector's engine nominally takes (discard): nothing real goes through its queue.</summary>
     public const string ObservePort = "9";

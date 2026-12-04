@@ -1209,11 +1209,37 @@ public sealed class GenevaController : IAsyncDisposable
         set => Update(s => s with { AutoSplit = value });
     }
 
-    /// <summary>Strategies the "Авто" mode applies at once (<see cref="GenevaState.AutoGroups"/>): at least 1.</summary>
+    /// <summary>
+    /// Strategies the "Авто" mode applies at once (<see cref="GenevaState.AutoGroups"/>): at least 1, at most
+    /// <see cref="AutoRules.MaxGroupsLimit"/> — the groups' queues (340–403) run out past it. A geneva_c with
+    /// the profile engine (2.0.2) holds up to <see cref="AutoRules.MaxProfiles"/> instead, so this setting only
+    /// bounds the older per-strategy processes.
+    /// </summary>
     public int AutoGroups
     {
-        get => Math.Clamp(State.AutoGroups, 1, AutoRules.MaxServices);
-        set => Update(s => s with { AutoGroups = Math.Clamp(value, 1, AutoRules.MaxServices) });
+        get => Math.Clamp(State.AutoGroups, 1, AutoRules.MaxGroupsLimit);
+        set => Update(s => s with { AutoGroups = Math.Clamp(value, 1, AutoRules.MaxGroupsLimit) });
+    }
+
+    /// <summary>
+    /// The profile engine's threads (<see cref="GenevaState.EngineWorkers"/>): 1 to <see cref="AutoRules.EngineWorkersMax"/>,
+    /// the queues (340 up) the firewall hands the packets to. Windows runs one whatever is set.
+    /// </summary>
+    public int EngineWorkers
+    {
+        get => Math.Clamp(State.EngineWorkers, 1, AutoRules.EngineWorkersMax);
+        set => Update(s => s with { EngineWorkers = Math.Clamp(value, 1, AutoRules.EngineWorkersMax) });
+    }
+
+    /// <summary>
+    /// The "Кулдаун повторного подбора" checkbox: a service that found nothing waits a growing pause before the next
+    /// try; off, every one retries every <see cref="AutoRules.RetryPauseFlat"/>. An important service never waits the
+    /// growing pause either way. Read at every "nothing found", so the checkbox works at once.
+    /// </summary>
+    public bool RetryCooldown
+    {
+        get => State.RetryCooldown;
+        set => Update(s => s with { RetryCooldown = value });
     }
 
     /// <summary>Searches the "Авто" mode runs side by side now: 1, or with <see cref="AutoSplit"/> one per worker, at most <see cref="GenevaArgv.MaxSearches"/>.</summary>

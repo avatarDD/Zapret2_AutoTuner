@@ -1,16 +1,16 @@
 ---
 name: nfqws2-engine
-description: "Строгий справочник движка zapret2 (nfqws2 / winws2 / dvtws2) v1.0.7: все ключи CLI, фильтры WinDivert, профили, диапазоны, пейлоады, лимиты, перехват трафика. Читать перед любым кодом, который собирает argv движка, запускает его или разбирает его вывод."
+description: "Строгий справочник движка zapret2 (nfqws2 / winws2 / dvtws2) v1.0.8: все ключи CLI, фильтры WinDivert, профили, диапазоны, пейлоады, лимиты, перехват трафика. Читать перед любым кодом, который собирает argv движка, запускает его или разбирает его вывод."
 ---
 
-# nfqws2 / winws2 — движок zapret2 (v1.0.7)
+# nfqws2 / winws2 — движок zapret2 (v1.0.8)
 
 Источник истины: `bol-van/zapret2` → `docs/manual.en.md`, `nfq2/nfqws.c`
 (`exithelp()`), `nfq2/protocol.c`, `nfq2/params.h`. Если факт в этом файле
 расходится с исходником той версии zapret2, которую мы бандлим, прав исходник.
 Тогда исправь этот файл в том же PR.
 
-Бандлим последний **релиз** zapret2 — v1.0.7 (`tools/bundle/zapret2.lock.json`,
+Бандлим последний **релиз** zapret2 — v1.0.8 (`tools/bundle/zapret2.lock.json`,
 исходники для сверки — `third_party/zapret2`). Новые правки из master
 учитываем только после следующего релиза и обновления lock.
 
@@ -26,6 +26,22 @@ description: "Строгий справочник движка zapret2 (nfqws2 /
 - `zapret-obfs: udp2icmp` — аргументы `cgnat` и `id_lifetime` (nfqws2-lua §6).
 - Реасм: при переполнении очереди отложенных пакетов распознавание идёт с
   текущего пакета (было — со старого указателя).
+
+**Что изменилось в 1.0.8** (CLI и опции не менялись, `lua_compat` 6):
+- nfqws2: запуск с autohostlist и `--ctrack-disable` выходит с «autohostlists
+  not supported without conntrack» (как и с `--server`).
+- nfqws2: предупреждение при старте, если не-последний профиль без
+  профильного фильтра («Everything after this profile is unreachable») —
+  например, `--new` в начале стратегии; это предупреждение, не ошибка.
+- nfqws2: шаблоны профилей теперь переносят `filter_mark` и `filter_ssid_neg`
+  (раньше терялись), пересчёт ip_len/ip6_len у фрагментированных с frag_off,
+  редкие ошибки L4-чексуммы (UDP без нулевой суммы).
+- Детектор DPI-redirect в автолистах: `host:порт` и `[IPv6]:порт` в Location
+  обрезаются до хоста, IP-литералы сравниваются буквально, IP↔домен — не
+  локальный редирект.
+- zapret-auto: `is_dpi_redirect` и сравнение хостов понимают IP-литералы;
+  `stopif` починен; repeater откатывает изменения инстанса
+  (`get_desync_instance_id`, nfqws2-lua §7).
 
 ## 0. Жёсткие правила (нарушение = «тихий 0%» или падение движка)
 
@@ -115,7 +131,7 @@ description: "Строгий справочник движка zapret2 (nfqws2 /
 | `--fwmark=int\|0xHEX` | Linux: метка сгенерированных пакетов, по умолчанию `0x40000000`. Firewall обязан пропускать помеченные мимо очереди |
 | `--sockarg=…` | BSD-аналог fwmark |
 | `--ctrack-timeouts=S:E:F[:U]` | Таймауты conntrack SYN:EST:FIN:UDP, по умолчанию `60:300:60:60` |
-| `--ctrack-disable[=0\|1]` | Выключить conntrack (ломает почти все стратегии) |
+| `--ctrack-disable[=0\|1]` | Выключить conntrack (ломает почти все стратегии). С 1.0.8 вместе с autohostlist — ошибка запуска: «autohostlists not supported without conntrack» |
 | `--payload-disable[=type,…]` | Не распознавать указанные пейлоады (без значения — никакие) |
 | `--server[=0\|1]` | Серверный режим: инвертирует направления (§7) |
 | `--ipcache-lifetime=sec` | Время жизни ipcache, по умолчанию 7200, 0 — вечно |

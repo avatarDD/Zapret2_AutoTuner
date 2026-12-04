@@ -84,6 +84,9 @@ public sealed record GenevaAutoView
     /// <summary>Site strategies are applied by name too (geneva_c 2.0 runs the name-based process).</summary>
     public bool ByName { get; init; }
 
+    /// <summary>The working strategies run as profiles of one geneva process (geneva_c 2.0.2): no group limit.</summary>
+    public bool Engine { get; init; }
+
     /// <summary>geneva_c knows x-actions: zapret2's methods are tried.</summary>
     public bool Ext { get; init; }
 
@@ -128,6 +131,8 @@ public sealed class GenevaAuto : IAsyncDisposable
     private bool _byName;
     private bool _ext;
     private bool _hostUp;
+    /// <summary>The Agent runs the groups as profiles of one geneva (geneva_c 2.0.2): the slots and the limits follow it.</summary>
+    private bool _engineMode;
 
     /// <summary>The trials whose family went to the name-based process with the last apply: service key → domains.</summary>
     private Dictionary<string, IReadOnlyList<string>> _relatedSent = new(StringComparer.Ordinal);
@@ -356,6 +361,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                     Problems = [.. _problems],
                     Limited = _limited,
                     ByName = _byName && _controller.ByName,
+                    Engine = _engineMode,
                     Ext = _ext,
                 };
             }
@@ -872,11 +878,15 @@ public sealed class GenevaAuto : IAsyncDisposable
     }
 
     /// <summary>
-    /// Searches side by side now (under the lock): the setting's, but each needs a group of its own for its trials,
-    /// and the working strategies keep theirs (<see cref="GenevaController.AutoGroups"/>).
+    /// Searches side by side now (under the lock): the setting's. On the profile engine (geneva_c 2.0.2) a trial
+    /// is one more profile of the one process, so the slots do not depend on the groups; a geneva without it still
+    /// needs a group of its own per trial, and the working strategies keep theirs
+    /// (<see cref="GenevaController.AutoGroups"/>).
     /// </summary>
     private int SearchSlots()
     {
+        if (_engineMode)
+            return Math.Max(1, _controller.AutoSearches);
         int applied = _groups.Count(g => !g.Trial && !g.ByName);
         return Math.Max(1, Math.Min(_controller.AutoSearches, _controller.AutoGroups - applied));
     }
@@ -1077,7 +1087,7 @@ public sealed class GenevaAuto : IAsyncDisposable
         {
             // WireGuard, DHT: no probe can stand in for the program, and a search would need hundreds of its retries
             lock (_lock)
-                _book.NotFound(s.Key, _now());
+                _book.NotFound(s.Key, _now(), _controller.RetryCooldown);
             AddLog($"{s.Name}: известные стратегии не помогли; повторю позже");
             return;
         }
@@ -1091,6 +1101,11 @@ public sealed class GenevaAuto : IAsyncDisposable
         var host = web ? (s.Host.Length > 0 ? s.Host : s.Name) : s.Address?.ToString() ?? "";
         var saved = _controller.State.ProgressOf(host, s.Port);
         int workers = _controller.AutoWorkers;
+        // an important service's search runs deeper before it gives up, and its continuation adds more
+        // (zapret-gui v0.27.00): 25 generations first and +10 for every continue, against 10 and +5 for the rest
+        bool important = AutoPriorities.Effective(s, _now()) == AutoPriority.Important;
+        int first = important ? AutoRules.GenerationsImportant : AutoRules.Generations;
+        int more = important ? AutoRules.MoreGenerationsImportant : AutoRules.MoreGenerations;
         // the wider search starts over once, bigger and with more layers; later it is continued like any other
         bool restartWide = wide && saved is { Finished: true } && saved.Population < AutoRules.WidePopulation;
         var settings = restartWide
@@ -1116,7 +1131,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                 // a resumed search keeps its layers: geneva refuses to continue with others
                 Protos = saved is { Protos.Length: > 0 } ? saved.Protos : AutoCandidates.Protos(s),
                 Population = saved?.Population > 0 ? saved.Population : AutoRules.Population,
-                Generations = saved is null ? AutoRules.Generations : saved.Finished ? saved.Generations + AutoRules.MoreGenerations : saved.Generations,
+                Generations = saved is null ? first : saved.Finished ? saved.Generations + more : saved.Generations,
                 Resume = saved is not null,
                 Seeds = saved is null ? [.. seeds.Take(GenevaArgv.MaxSeeds)] : [],
                 Workers = workers,
@@ -1126,7 +1141,7 @@ public sealed class GenevaAuto : IAsyncDisposable
         {
             AddLog($"{s.Name}: подбор невозможен: {string.Join("; ", bad)}");
             lock (_lock)
-                _book.NotFound(s.Key, _now());
+                _book.NotFound(s.Key, _now(), _controller.RetryCooldown);
             return;
         }
         var ended = new TaskCompletionSource<GenevaSearchView>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1189,7 +1204,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                 return;
             }
             lock (_lock)
-                _book.NotFound(s.Key, _now());
+                _book.NotFound(s.Key, _now(), _controller.RetryCooldown);
             AddLog($"{s.Name}: подбор не нашёл обход; продолжу позже с новыми поколениями");
         }
         finally
@@ -1457,14 +1472,16 @@ public sealed class GenevaAuto : IAsyncDisposable
                 // shared addresses go to the names only once the name-based process runs: until then (or if it failed)
                 // the address groups keep every site's traffic
                 var covered = byName && _byName && _hostUp ? AutoPlan.ByNameCovers(_book.Services, hosts) : null;
-                groups = AutoPlan.Groups(_book.Services, trials, covered, left, _controller.AutoGroups);
+                // the profile engine holds every strategy at once: the limit is geneva's profiles, not the user's queues
+                int groupCap = _engineMode ? AutoRules.MaxProfiles : _controller.AutoGroups;
+                groups = AutoPlan.Groups(_book.Services, trials, covered, left, groupCap);
                 // a site the name-based process serves still has its bypass running: it is judged as usual
                 _book.LeftOut = left.Where(k => covered?.Contains(k) != true).ToHashSet(StringComparer.Ordinal);
                 left = [.. left.Select(k => _book.Find(k)?.Name ?? k)];
                 excluded = _book.Excluded;
             }
             // geneva's detector beside the groups (geneva_c 2.0, ext_auto): a shaper and a freeze the slices miss
-            var req = new GenevaAutoApplyRequest { Observe = true };
+            var req = new GenevaAutoApplyRequest { Observe = true, EngineWorkers = _controller.EngineWorkers };
             foreach (var h in hosts)
             {
                 var ph = new GenevaAutoHost { Strategy = h.Strategy, Udp = h.Udp };
@@ -1493,7 +1510,8 @@ public sealed class GenevaAuto : IAsyncDisposable
             lock (_lock)
             {
                 // the first answer tells what this geneva_c can do: a change means the plan differs, so it goes again
-                learned = _byName != reply.ByName || _ext != reply.Ext || _hostUp != (reply.Host is not null);
+                learned = _byName != reply.ByName || _ext != reply.Ext || _hostUp != (reply.Host is not null)
+                    || _engineMode != reply.Engine;
                 // the process coming up, going down or replaced is a restart too, whatever the profiles
                 if (_hostUp != (reply.Host is not null) || (reply.Host is { } up && up.Id != _hostId))
                     _hostsVersion++;
@@ -1510,6 +1528,7 @@ public sealed class GenevaAuto : IAsyncDisposable
                 _observerId = reply.Observer?.Id;
                 _byName = reply.ByName;
                 _ext = reply.Ext;
+                _engineMode = reply.Engine;
                 // the fakes the Agent really loads: a candidate never names one geneva does not have
                 _blobs = [.. reply.Blobs];
                 _applied = json;
@@ -1522,12 +1541,13 @@ public sealed class GenevaAuto : IAsyncDisposable
                 _limited = reply.Limited;
                 _groups = [.. reply.Groups.Select(rg =>
                 {
-                    // the Agent names a group by its canonical form and lists the texts it serves
+                    // the Agent names a group by its canonical form and lists the texts it serves; the engine's
+                    // groups share one process id, so the strategy tells them apart
                     var keys = groups.Where(x => rg.Requested.Contains(x.Strategy) || x.Strategy == rg.Strategy)
                         .SelectMany(x => x.Services).Distinct(StringComparer.Ordinal).ToList();
                     // a service on trial is not served yet: its strategy is only being checked
                     var names = keys.Where(k => !trialKeys.Contains(k)).Select(k => _book.Find(k)?.Name ?? k).ToList();
-                    var old = _groups.FirstOrDefault(x => x.Id == rg.Id);
+                    var old = _groups.FirstOrDefault(x => x.Id == rg.Id && x.Strategy == rg.Strategy);
                     return new AutoGroupView
                     {
                         Strategy = rg.Strategy, Id = rg.Id, Queue = rg.Queue, Services = names, Stats = old?.Stats, Rate = old?.Rate ?? 0,
@@ -1586,9 +1606,13 @@ public sealed class GenevaAuto : IAsyncDisposable
 
     private string LeftOut(IReadOnlyCollection<string> names)
     {
-        int max = _controller.AutoGroups;
-        return $"Разных работающих стратегий больше {max} (настройка «Стратегий одновременно»): для {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" и ещё {names.Count - 5}" : "")} обход сейчас не применён"
-            + $" / more than {max} different working strategies (the \"Strategies at once\" setting): no bypass applied now for {names.Count} service(s)";
+        // on the profile engine the limit is geneva's own profiles; otherwise the user's queues
+        int max = _engineMode ? AutoRules.MaxProfiles : _controller.AutoGroups;
+        return _engineMode
+            ? $"Разных работающих стратегий больше {max} (столько профилей держит geneva): для {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" и ещё {names.Count - 5}" : "")} обход сейчас не применён"
+              + $" / more than {max} different working strategies (the profiles geneva can hold): no bypass applied now for {names.Count} service(s)"
+            : $"Разных работающих стратегий больше {max} (настройка «Стратегий одновременно»): для {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" и ещё {names.Count - 5}" : "")} обход сейчас не применён"
+              + $" / more than {max} different working strategies (the \"Strategies at once\" setting): no bypass applied now for {names.Count} service(s)";
     }
 
     /// <summary>
@@ -1657,6 +1681,11 @@ public sealed class GenevaAuto : IAsyncDisposable
         if (groups.Count == 0)
             return;
         var agent = await _agent(ct).ConfigureAwait(false);
+        if (_engineMode)
+        {
+            await PollEngineStatsAsync(groups, agent, ct).ConfigureAwait(false);
+            return;
+        }
         var updated = new List<AutoGroupView>();
         foreach (var g in groups)
         {
@@ -1684,6 +1713,64 @@ public sealed class GenevaAuto : IAsyncDisposable
         {
             // a group replaced meanwhile keeps its new form
             _groups = [.. _groups.Select(g => updated.FirstOrDefault(u => u.Id == g.Id) ?? g)];
+        }
+    }
+
+    /// <summary>
+    /// The profile engine answers for every group at once: one <c>stats</c> per process, and the Agent's
+    /// per-profile counters (built from <c>ext_flows</c> and the fired trees) split back into the groups by
+    /// strategy. A strategy can own several profiles (its addresses and its local ports), so the numbers add up.
+    /// The name-based process has its own id and no <c>profiles</c>: its whole-process counts serve it as before.
+    /// </summary>
+    private async Task PollEngineStatsAsync(List<AutoGroupView> groups, IGenevaAgent agent, CancellationToken ct)
+    {
+        var updated = new List<AutoGroupView>();
+        foreach (var id in groups.Select(g => g.Id).Distinct().ToList())
+        {
+            JsonObject? o = null;
+            try
+            {
+                var r = await agent.ControlAsync(id, "stats", null, ct).ConfigureAwait(false);
+                if (r.Ok)
+                    o = JsonNode.Parse(r.Json) as JsonObject;
+            }
+            catch (Exception e) when (e is GenevaRefusedException or Grpc.Core.RpcException or JsonException)
+            {
+            }
+            if (o is null)
+            {
+                updated.AddRange(groups.Where(g => g.Id == id));
+                continue;
+            }
+            var st = GenevaStats.From(new GenevaEvent("stats", 0, o));
+            var per = new Dictionary<string, (long Out, long In, long Triggered)>(StringComparer.Ordinal);
+            if (o["profiles"] is JsonArray arr)
+                foreach (var p in arr.OfType<JsonObject>())
+                {
+                    if (p["strategy"]?.GetValue<string>() is not { } strategy)
+                        continue;
+                    var slot = (p["pkts_out"]?.GetValue<long>() ?? 0, p["pkts_in"]?.GetValue<long>() ?? 0, p["triggered"]?.GetValue<long>() ?? 0);
+                    per[strategy] = per.TryGetValue(strategy, out var acc)
+                        ? (acc.Item1 + slot.Item1, acc.Item2 + slot.Item2, acc.Item3 + slot.Item3)
+                        : slot;
+                }
+            foreach (var g in groups.Where(g => g.Id == id))
+            {
+                // a process without profiles (the name-based one) counts as a whole
+                var own = per.Count == 0 ? (st.PktsOut, st.PktsIn, st.Triggered)
+                    : per.TryGetValue(g.Strategy, out var v) ? v : (0L, 0L, 0L);
+                var key = id + "|" + g.Strategy;
+                double rate = 0;
+                if (_prevStats.TryGetValue(key, out var prev) && st.UptimeMs > prev.Uptime)
+                    rate = Math.Max(0, own.Item1 + own.Item2 - prev.Packets) * 1000.0 / (st.UptimeMs - prev.Uptime);
+                _prevStats[key] = (own.Item1 + own.Item2, st.UptimeMs);
+                updated.Add(g with { Stats = st with { PktsOut = own.Item1, PktsIn = own.Item2, Triggered = own.Item3 }, Rate = rate });
+            }
+        }
+        lock (_lock)
+        {
+            // a group replaced meanwhile keeps its new form; the engine's groups share the id, the strategy tells them apart
+            _groups = [.. _groups.Select(g => updated.FirstOrDefault(u => u.Id == g.Id && u.Strategy == g.Strategy) ?? g)];
         }
     }
 

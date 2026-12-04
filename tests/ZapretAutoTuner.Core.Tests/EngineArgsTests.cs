@@ -115,6 +115,25 @@ public sealed class EngineArgsTests
     }
 
     [Fact]
+    public void Nft_ruleset_balances_a_span_of_queues()
+    {
+        // the profile engine's process listens to several queues (--ext-workers): nft hashes the flows over them
+        var script = NftRuleset.Build([new NftQueueRule
+        {
+            QueueNum = 340,
+            QueueSpan = 4,
+            TcpPorts = "443",
+            Targets = [IPAddress.Parse("1.2.3.4")],
+        }]);
+        Assert.Contains("queue num 340-343 bypass", script);
+        Assert.DoesNotContain("queue num 340 bypass", script);
+        // span 1 is a plain single queue, the same as before the field existed
+        var single = NftRuleset.Build([new NftQueueRule { QueueNum = 301, TcpPorts = "443", Targets = [IPAddress.Parse("1.2.3.4")] }]);
+        Assert.Contains("queue num 301 bypass", single);
+        Assert.DoesNotContain("301-", single);
+    }
+
+    [Fact]
     public void Nft_ruleset_is_accepted_by_nft_check_mode()
     {
         if (!OperatingSystem.IsLinux() || !File.Exists("/usr/sbin/nft") || Environment.UserName != "root")
@@ -144,6 +163,7 @@ public sealed class EngineArgsTests
     [InlineData("lua/zapret-lib.lua:4: Incompatible NFQWS2_COMPAT_VER. Use pktws and lua scripts from the same release !", EngineEventKind.IncompatibleLua, null, null)]
     [InlineData("auto hostlist (profile 1 (default)) : example.com : fail counter 1/3", EngineEventKind.AutoHostlist, 1, null)]
     [InlineData("invalid packet range value : z5", EngineEventKind.StartupError, null, null)]
+    [InlineData("autohostlists not supported without conntrack", EngineEventKind.StartupError, null, null)]
     public void Log_lines_become_events(string line, EngineEventKind kind, int? profile, string? name)
     {
         var e = EngineLogParser.Parse(line)!;

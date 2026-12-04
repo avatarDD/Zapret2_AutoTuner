@@ -26,6 +26,40 @@ public sealed record AutoTarget
 public sealed record AutoGroup(string Strategy, IReadOnlyList<string> Services, IReadOnlyList<AutoTarget> Targets);
 
 /// <summary>
+/// One strategy's traffic as a profile of the engine process (geneva_c 2.0, <c>geneva run --ext-profile</c>): the
+/// profile picks its packets out of everything the engine's queues see, by its port filter and its ipset file, so the
+/// strategies do not each need a process and a queue. Port-only targets (a peer program's local port) are a separate
+/// profile: geneva checks the ipset and the server's port together, and a peer's server port is anything.
+/// </summary>
+public sealed record AutoProfile
+{
+    public required string Strategy { get; init; }
+
+    /// <summary>The profile's name in the ini and in geneva's logs (<see cref="AutoPlan.ProfileName"/>).</summary>
+    public required string Name { get; init; }
+
+    public required IReadOnlyList<AutoTarget> Targets { get; init; }
+
+    /// <summary>Every target is a local port's: no addresses, the profile takes a whole protocol's ports.</summary>
+    public bool PortOnly => Targets.Count > 0 && Targets.All(t => t.ByLocalPort);
+
+    /// <summary>The addresses of the non-port targets, for the profile's ipset file.</summary>
+    public IReadOnlyList<IPAddress> Addresses =>
+        [.. Targets.Where(t => !t.ByLocalPort).SelectMany(t => t.Addresses).Distinct()];
+
+    /// <summary>The server ports of the non-port targets as one list (a local port is the client's: it stays out).</summary>
+    public string TcpPorts => AutoPlan.PortsUnion(Targets.Where(t => !t.ByLocalPort).Select(t => t.TcpPorts));
+
+    public string UdpPorts => AutoPlan.PortsUnion(Targets.Where(t => !t.ByLocalPort).Select(t => t.UdpPorts));
+
+    /// <summary>
+    /// The protocol a port-only profile takes all ports of: geneva refuses a profile without a protocol filter, and
+    /// "all ports" can name only one of the two.
+    /// </summary>
+    public string PortProto => Targets.Any(t => t.UdpPorts.Length > 0) && Targets.All(t => t.TcpPorts.Length == 0) ? "udp" : "tcp";
+}
+
+/// <summary>
 /// One strategy applied by the site's name (geneva_c 2.0, <c>run --ext</c> profiles with host lists): every connection
 /// to a listed name gets it, whatever address the CDN gave, so a new address works at once and sites behind one
 /// address with different strategies do not share a group.
@@ -50,11 +84,17 @@ public static class AutoPlan
     /// The groups with several strategies on trial at once (the "Авто" mode's searches side by side), one per service.
     /// The tried strategies come first: an address two trials share goes to the first. <paramref name="left"/> gets the
     /// applied services whose group did not fit in <paramref name="maxGroups"/>: their strategy runs nowhere.
+    /// <paramref name="maxGroups"/> is the caller's policy: the one-process engine takes up to <see
+    /// cref="AutoRules.MaxProfiles"/> (200, geneva_c's own limit is 255), the per-strategy fallback at most <see
+    /// cref="AutoRules.MaxGroupsLimit"/> (64, one queue per strategy).
     /// </summary>
     public static List<AutoGroup> Groups(IEnumerable<AutoService> services, IReadOnlyList<(AutoService Service, string Strategy)> trials,
         IReadOnlySet<string>? byName = null, List<string>? left = null, int maxGroups = AutoRules.DefaultMaxGroups)
     {
         maxGroups = Math.Clamp(maxGroups, 1, AutoRules.MaxServices);
+        // the absolute ceiling of the mode the caller plans for: the engine's profiles (200, its maxGroups) or the
+        // older per-strategy queues (64, whatever the user set below it) — past it even a trial goes to left
+        int ceiling = Math.Max(maxGroups, AutoRules.MaxGroupsLimit);
         var tried = trials.Select(t => t.Service.Key).ToHashSet(StringComparer.Ordinal);
         var triedPairs = trials.Select(t => (t.Strategy, t.Service.Key)).ToHashSet();
         var active = services.Where(s => s.IsActive && !tried.Contains(s.Key))
@@ -123,9 +163,9 @@ public static class AutoPlan
             }
             if (targets.Count == 0)
                 continue;
-            // the cap gives way to trials (they come first, a few at most): a trial left without a group would be judged
-            // as not working
-            if (result.Count >= maxGroups && !IsTrial(g) || result.Count >= AutoRules.MaxServices)
+            // the cap gives way to trials (they come first, a few at most): a trial left without a group would be
+            // judged as not working; the ceiling above keeps even them within the mode's own limit
+            if (result.Count >= maxGroups && !IsTrial(g) || result.Count >= ceiling)
             {
                 left?.AddRange(g.Services.Where(k => !tried.Contains(k)));
                 continue;
@@ -150,6 +190,118 @@ public static class AutoPlan
         var c = s.Clone();
         c.Addresses.RemoveAll(a => addresses.Contains(a.Ip));
         return c;
+    }
+
+    // ---- the engine profiles (geneva_c 2.0, skill geneva: one process for the whole "Авто" mode) ----
+
+    /// <summary>
+    /// The groups as profiles of the engine process (<c>geneva run --ext-profile</c>): one per strategy, in the order
+    /// the groups come (the trials first), and one more for a strategy's port-only targets. geneva gives a packet to
+    /// the <b>first</b> profile that matches, in the ini's order: a port-only profile takes any address, so every
+    /// address profile comes before every port-only one, or the latter would swallow the others' traffic (the group
+    /// list is already ordered, and the two lanes keep their order). At most <paramref name="maxProfiles"/> profiles.
+    /// </summary>
+    public static List<AutoProfile> Profiles(IEnumerable<AutoGroup> groups, int maxProfiles = AutoRules.MaxProfiles)
+    {
+        var address = new List<(AutoGroup Group, IReadOnlyList<AutoTarget> Targets)>();
+        var portOnly = new List<(AutoGroup Group, IReadOnlyList<AutoTarget> Targets)>();
+        foreach (var g in groups)
+        {
+            var addr = g.Targets.Where(t => !t.ByLocalPort).ToList();
+            if (addr.Count > 0)
+                address.Add((g, addr));
+            var peer = g.Targets.Where(t => t.ByLocalPort).ToList();
+            if (peer.Count > 0)
+                portOnly.Add((g, peer));
+        }
+        var result = new List<AutoProfile>(capacity: address.Count + portOnly.Count);
+        foreach (var (g, targets, kind) in address.Select(x => (x.Group, x.Targets, "")).Concat(portOnly.Select(x => (x.Group, x.Targets, "peer"))))
+        {
+            var udp = targets.All(t => t.TcpPorts.Length == 0);
+            result.Add(new AutoProfile
+            {
+                Strategy = g.Strategy,
+                Name = ProfileName(g.Strategy, result.Count + 1, udp, kind),
+                Targets = targets,
+            });
+            if (result.Count >= maxProfiles)
+                return result;
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The profile's name for geneva's logs: its place, transport, kind, and the strategy's head. One word: the ini's
+    /// section name must hold no spaces and no <c>]</c>.
+    /// </summary>
+    public static string ProfileName(string strategy, int n, bool udp, string kind = "")
+    {
+        var text = new string(strategy.Select(ch => char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_' ? ch : '_').ToArray());
+        if (text.Length > 40)
+            text = text[..40];
+        text = text.Trim('_');
+        return $"p{n.ToString(CultureInfo.InvariantCulture)}-{(udp ? "udp" : "tcp")}{(kind.Length > 0 ? "-" + kind : "")}-{(text.Length > 0 ? text : "s")}";
+    }
+
+    /// <summary>
+    /// Server port filters of several targets as one list: <c>["443", "80,443"]</c> → <c>"80,443"</c>. A part that
+    /// does not parse is skipped, and the rest of its spec survives (the book's lists are plain, but a malformed part
+    /// must not silently empty the filter — the ini would then widen it to all ports).
+    /// </summary>
+    internal static string PortsUnion(IEnumerable<string> specs)
+    {
+        var ranges = new List<(int From, int To)>();
+        foreach (var spec in specs)
+        {
+            if (string.IsNullOrWhiteSpace(spec))
+                continue;
+            foreach (var part in spec.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                try
+                {
+                    ranges.AddRange(PortList.ParseRanges(part));
+                }
+                catch (FormatException)
+                {
+                    continue;
+                }
+            }
+        }
+        var merged = PortList.Merge(ranges);
+        return merged.Count == 0 ? "" : PortList.Format(merged);
+    }
+
+    /// <summary>
+    /// The engine process's ini (<c>--ext-profile</c>, geneva_c 2.0's docs/EXT.md): one <c>[profile NAME]</c> section
+    /// per profile, its server port filter, its ipset file (only when it has addresses) and its strategy file. A
+    /// port-only profile names all ports of one protocol: its packets are picked by the firewall rule (the client's
+    /// local port), and geneva refuses a profile without a protocol's filter.
+    /// </summary>
+    public static string ProfileIni(IReadOnlyList<AutoProfile> profiles, string dir)
+    {
+        var sb = new StringBuilder("# geneva-auto: the \"Авто\" mode's profiles, one per strategy, written by ZapretAutoTuner's Agent\n");
+        for (int i = 0; i < profiles.Count; i++)
+        {
+            var p = profiles[i];
+            var tcp = p.TcpPorts;
+            var udp = p.UdpPorts;
+            if (tcp.Length == 0 && udp.Length == 0)
+            {
+                if (p.PortProto == "udp")
+                    udp = "1-65535";
+                else
+                    tcp = "1-65535";
+            }
+            sb.Append($"[profile {p.Name}]\n");
+            if (tcp.Length > 0)
+                sb.Append($"filter-tcp = {tcp}\n");
+            if (udp.Length > 0)
+                sb.Append($"filter-udp = {udp}\n");
+            if (p.Addresses.Count > 0)
+                sb.Append($"ipset = {Path.Combine(dir, $"ips-{i.ToString(CultureInfo.InvariantCulture)}.txt")}\n");
+            sb.Append($"strategy-file = {Path.Combine(dir, $"strategy-{i.ToString(CultureInfo.InvariantCulture)}.txt")}\n");
+        }
+        return sb.ToString();
     }
 
     /// <summary>
@@ -627,13 +779,20 @@ public static class AutoCandidates
         bool Usable(string c) => GenevaStrategyText.Problem(c) is null && (ext || !GenevaStrategyText.NeedsExt(c)) && GenevaBlobs.Available(c, loaded);
         var sharedList = (shared ?? []).ToList();
         var named = sharedList.Where(x => GenevaShare.Names(x, s.Name, s.Host)).Select(x => x.Strategy);
-        var others = sharedList.Select(x => x.Strategy).Where(x => Fits(s, x));
-        // the shared strategies were found for sites and QUIC; a resolver tries its own classics before them
+        // the named ones already went first: a duplicate in the weave would spend a pair's seat on nothing
+        var others = sharedList.Where(x => !GenevaShare.Names(x, s.Name, s.Host)).Select(x => x.Strategy).Where(x => Fits(s, x));
+        // the shared strategies were found for sites and QUIC; a resolver tries its own classics before them.
+        // For the rest the shared ones and the classics alternate: a proven strategy leads each pair, and the
+        // classics keep their seats. The proven ones hold at most half the round -- the seats the weave leaves
+        // go to the x-actions and the library of the wider one (zapret-gui runs the same sizes of rounds, 64
+        // and 192, but splits them into a separate proven round and a rest round; without the cap the december
+        // 2026 starting set, 71 strategies, would fill even the 64-seat quick one and starve the rest).
+        var seats = Math.Max(0, max / 2);
         var head = (family is null ? [] : new[] { family }).Where(c => Fits(s, c))
             .Concat(named.Where(c => Fits(s, c)))
             .Concat(running.Where(c => Fits(s, c)))
             .Concat(found.Where(c => Fits(s, c)))
-            .Concat(s.Kind == AutoKind.Dns ? classics.Concat(others) : others.Concat(classics))
+            .Concat(s.Kind == AutoKind.Dns ? classics.Concat(others) : Interleave(others.Take(seats), classics))
             .Where(Usable)
             .Distinct(StringComparer.Ordinal)
             .Take(max)
@@ -678,4 +837,26 @@ public static class AutoCandidates
     /// </summary>
     public static string Protos(AutoService s, bool wide = false) =>
         s.Kind == AutoKind.Dns ? "UDP,IP,DNS,DNSQR" : s.Transport == L4Kind.Udp ? "UDP,IP" : wide ? "TCP,IP" : "TCP";
+
+    /// <summary>Two lists woven together, the first one's item leading every pair; both run to their end.</summary>
+    private static IEnumerable<string> Interleave(IEnumerable<string> first, IEnumerable<string> second)
+    {
+        using var a = first.GetEnumerator();
+        using var b = second.GetEnumerator();
+        var moreA = a.MoveNext();
+        var moreB = b.MoveNext();
+        while (moreA || moreB)
+        {
+            if (moreA)
+            {
+                yield return a.Current;
+                moreA = a.MoveNext();
+            }
+            if (moreB)
+            {
+                yield return b.Current;
+                moreB = b.MoveNext();
+            }
+        }
+    }
 }

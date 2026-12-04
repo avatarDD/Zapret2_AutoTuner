@@ -138,7 +138,8 @@ public static partial class CatalogVerifier
 
     private static List<string>? CArray(string src, string name)
     {
-        var m = Regex.Match(src, @"static const char \*" + Regex.Escape(name) + @"\[\]\s*=\s*\{(.*?)\};", RegexOptions.Singleline);
+        // zapret2 1.0.8 writes these as `static const char * const NAME[]`
+        var m = Regex.Match(src, @"static const char \*\s*(?:const\s+)?" + Regex.Escape(name) + @"\[\]\s*=\s*\{(.*?)\};", RegexOptions.Singleline);
         return m.Success ? QuotedRegex().Matches(m.Groups[1].Value).Select(x => x.Groups[1].Value).ToList() : null;
     }
 

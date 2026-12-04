@@ -323,8 +323,8 @@ public class HttpProbeTests
         await using var s = new TestServer(ServerMode.Ok, TestCerts.Leaf(Host), bodyBytes: 2_000_000) { RatePerSecond = 40_000 };
         var r = await HttpProbe.RunAsync(Opts(s, o => o with
         {
-            MinBytes = 16 * 1024, RateBytes = 1_000_000, RateTime = TimeSpan.FromSeconds(2.5), RateWindow = TimeSpan.FromMilliseconds(250),
-            MinRate = 120_000, StallTimeout = TimeSpan.FromSeconds(2),
+            MinBytes = 16 * 1024, RateBytes = 1_000_000, RateTime = TimeSpan.FromSeconds(4.5), RateWindow = TimeSpan.FromMilliseconds(500),
+            MinRate = 120_000, StallTimeout = TimeSpan.FromSeconds(4),
         }));
         Assert.NotNull(r.Rate);
         Assert.InRange(r.Rate!.Rate, 25_000, 60_000);

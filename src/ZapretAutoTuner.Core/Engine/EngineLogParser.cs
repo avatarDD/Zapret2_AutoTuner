@@ -109,7 +109,8 @@ public static partial class EngineLogParser
             return new EngineEvent(EngineEventKind.LuaError, l);
         if (l.StartsWith("invalid ", StringComparison.OrdinalIgnoreCase) || l.Contains("Invalid payload filter", StringComparison.Ordinal)
             || l.Contains("unrecognized option", StringComparison.Ordinal) || l.Contains("could not open", StringComparison.OrdinalIgnoreCase)
-            || l.Contains("out of memory", StringComparison.Ordinal))
+            || l.Contains("out of memory", StringComparison.Ordinal)
+            || l.Contains("autohostlists not supported without conntrack", StringComparison.Ordinal))
             return new EngineEvent(EngineEventKind.StartupError, l);
         return null;
     }

@@ -1,9 +1,9 @@
 {
   "repo": "bol-van/zapret2",
-  "tag": "v1.0.7",
-  "version": "1.0.7",
+  "tag": "v1.0.8",
+  "version": "1.0.8",
   "asset_pattern": "^zapret2-v[0-9.]+\\.zip$",
-  "sha256": "35e14e4e1f345b870c3b87269fa45353efd597241a25304d38375c46b9fd2967",
+  "sha256": "f2b84934a72536ec0ab4fdf71881a7d596ba67aef3f241dc8c9bc6260e534dd2",
   "lua_compat": 6,
   "rids": {
     "linux-x64": { "dir": "binaries/linux-x86_64", "files": ["nfqws2"] },

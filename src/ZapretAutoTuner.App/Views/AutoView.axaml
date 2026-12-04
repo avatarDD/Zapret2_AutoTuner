@@ -49,9 +49,17 @@
             </StackPanel>
             <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
               <TextBlock Text="{l:T auto.max_groups}" VerticalAlignment="Center" Margin="0,0,8,0" />
-              <NumericUpDown Width="120" Minimum="1" Maximum="300" Increment="1" FormatString="0" Value="{Binding MaxGroups}" />
+              <NumericUpDown Width="120" Minimum="1" Maximum="64" Increment="1" FormatString="0" Value="{Binding MaxGroups}" />
               <v:HelpButton Text="{l:T help.max_groups}" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
+              <TextBlock Text="{l:T auto.engine_workers}" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <NumericUpDown Width="120" Minimum="1" Maximum="64" Increment="1" FormatString="0" Value="{Binding EngineWorkers}" />
+              <Button Margin="8,0,0,0" Padding="12,4" Content="{l:T auto.engine_workers_auto}" Command="{Binding SuggestEngineWorkersCommand}" />
+              <v:HelpButton Text="{l:T help.engine_workers}" />
+            </StackPanel>
+            <CheckBox Margin="0,2,16,4" Content="{l:T auto.retry_cooldown}" IsChecked="{Binding RetryCooldown}"
+                      ToolTip.Tip="{l:T help.retry_cooldown}" />
             <TextBlock Text="{Binding WorkersNote}" Classes="muted" FontSize="12" VerticalAlignment="Center"
                        IsVisible="{Binding WorkersNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
           </WrapPanel>

@@ -1,9 +1,9 @@
 ---
 name: nfqws2-lua
-description: Строгий справочник Lua-библиотеки zapret2 1.0.7 (zapret-lib, zapret-antidpi, zapret-auto, zapret-obfs, zapret-pcap) — все функции --lua-desync, их аргументы и умолчания, стандартные блоки fooling/ipid/ipfrag/rawsend/reconstruct, маркеры позиций, tls_mod, блобы, оркестраторы, написание своих функций. Читать перед генерацией, мутацией или проверкой любой стратегии.
+description: Строгий справочник Lua-библиотеки zapret2 1.0.8 (zapret-lib, zapret-antidpi, zapret-auto, zapret-obfs, zapret-pcap) — все функции --lua-desync, их аргументы и умолчания, стандартные блоки fooling/ipid/ipfrag/rawsend/reconstruct, маркеры позиций, tls_mod, блобы, оркестраторы, написание своих функций. Читать перед генерацией, мутацией или проверкой любой стратегии.
 ---
 
-# Lua-библиотека zapret2 (compat 6, v1.0.7)
+# Lua-библиотека zapret2 (compat 6, v1.0.8)
 
 Источник истины: `lua/zapret-antidpi.lua` (комментарии `-- arg :` над каждой
 функцией), `lua/zapret-auto.lua`, `docs/manual.en.md` (главы «zapret-antidpi»,
@@ -239,7 +239,9 @@ iff-функции: `cond_true`, `cond_false`, `cond_random` (`percent=50`),
 
 `luaexec:code=…`, `pass`, `pktdebug`, `argdebug`, `posdebug`,
 `detect_payload_str`, `desync_orchestrator_example`. Утилиты `var_debug(t)`,
-`deepcopy`. Функции `luaexec` и `posdebug` полезны в режиме «Анализ»:
+`deepcopy`, `get_desync_instance_id(desync)` (снимок `{func, func_n,
+func_instance, arg}` инстанса — так repeater откатывает свои изменения
+инстанса). Функции `luaexec` и `posdebug` полезны в режиме «Анализ»:
 показывают, куда реально попали маркеры.
 
 ## 8. Своя Lua-функция (если генератор её добавляет)

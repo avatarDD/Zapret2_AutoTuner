@@ -175,9 +175,15 @@ internal sealed class FakeGenevaAgent : IGenevaAgent
 
     public Task<GenevaControlReply> ControlAsync(string id, string cmd, string? strategy, CancellationToken ct)
     {
+        string json = "{\"ok\":true}";
         lock (_lock)
+        {
             Commands.Add(cmd);
-        return Task.FromResult(new GenevaControlReply { Ok = true, Json = "{\"ok\":true}" });
+            // the engine's stats carry the Agent's per-profile counters; the fake hands over what the test set
+            if (cmd == "stats" && id == "engine" && EngineStats is { } es)
+                json = es.ToJsonString();
+        }
+        return Task.FromResult(new GenevaControlReply { Ok = true, Json = json });
     }
 
     /// <summary>Every "Авто" apply, in order.</summary>
@@ -192,12 +198,18 @@ internal sealed class FakeGenevaAgent : IGenevaAgent
     /// <summary>geneva_c 2.0: site strategies by name, x-actions.</summary>
     public bool AutoByName { get; set; }
 
+    /// <summary>geneva_c 2.0.2: every group is a profile of one engine process, not a process of its own.</summary>
+    public bool AutoEngine { get; set; }
+
+    /// <summary>The engine's answer to <c>stats</c>, with the Agent's per-profile counters (id "engine").</summary>
+    public JsonObject? EngineStats { get; set; }
+
     public Task<GenevaAutoApplyReply> AutoApplyAsync(GenevaAutoApplyRequest request, CancellationToken ct)
     {
         var reply = new GenevaAutoApplyReply { Limited = AutoLimited, ByName = AutoByName, Ext = AutoByName };
         if (AutoByName && request.Hosts.Count > 0)
         {
-            reply.Host = new GenevaAutoGroupState { Id = "autohost", Queue = 348, Pid = 1 };
+            reply.Host = new GenevaAutoGroupState { Id = "autohost", Queue = 404, Pid = 1 };
             reply.Host.Requested.AddRange(request.Hosts.Select(h => h.Strategy));
         }
         lock (_lock)
@@ -205,17 +217,38 @@ internal sealed class FakeGenevaAgent : IGenevaAgent
             AutoApplied.Add(request.Clone());
             if (!AutoLimited)
             {
-                int q = 340;
-                foreach (var g in request.Groups)
+                if (AutoEngine)
                 {
-                    if (AutoRefused.Contains(g.Strategy))
+                    reply.Engine = true;
+                    int n = 0;
+                    foreach (var g in request.Groups)
                     {
-                        reply.Problems.Add(g.Strategy + ": refused");
-                        continue;
+                        if (AutoRefused.Contains(g.Strategy))
+                        {
+                            reply.Problems.Add(g.Strategy + ": refused");
+                            continue;
+                        }
+                        // one process: every group shares the id and the first queue, the strategy tells them apart
+                        var state = new GenevaAutoGroupState { Strategy = g.Strategy, Id = "engine", Queue = 340, Pid = 1 };
+                        state.Requested.Add(g.Strategy);
+                        reply.Groups.Add(state);
+                        reply.Profiles.Add(new GenevaAutoProfileState { Name = $"p{n++}-s", Strategy = g.Strategy });
                     }
-                    var state = new GenevaAutoGroupState { Strategy = g.Strategy, Id = "auto" + q, Queue = q++, Pid = 1 };
-                    state.Requested.Add(g.Strategy);
-                    reply.Groups.Add(state);
+                }
+                else
+                {
+                    int q = 340;
+                    foreach (var g in request.Groups)
+                    {
+                        if (AutoRefused.Contains(g.Strategy))
+                        {
+                            reply.Problems.Add(g.Strategy + ": refused");
+                            continue;
+                        }
+                        var state = new GenevaAutoGroupState { Strategy = g.Strategy, Id = "auto" + q, Queue = q++, Pid = 1 };
+                        state.Requested.Add(g.Strategy);
+                        reply.Groups.Add(state);
+                    }
                 }
             }
         }

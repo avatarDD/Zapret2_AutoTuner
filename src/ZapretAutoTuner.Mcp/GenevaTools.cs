@@ -83,7 +83,7 @@ public sealed class GenevaTools(McpSession session)
             "Pins (or unpins) the strategy applied to a service: a pinned strategy stays even when the service fails again, and no new search replaces it.",
             S.Obj([("key", S.Str("The service's key", 300)), ("pinned", S.Bool("true pins, false unpins"))], "key", "pinned")),
         new("geneva_auto_lists", McpScope.Control,
-            "Reads or replaces the user's lists for geneva: important and unimportant services of the \"Авто\" mode, no_search — services no bypass is looked for (they leave the problems; an applied strategy stays), and excluded — never touched by any geneva bypass (a VPN or proxy server). important, unimportant and no_search take domains (with subdomains), zones (*.ru), patterns (*google*), addresses, subnets and AS numbers (AS12389, its announced prefixes are fetched from RIPEstat, only the number is sent); excluded takes domains, addresses and subnets only. A list left out stays as it is. Also whether site strategies are applied by name (geneva_c 2.0), whether the search threads are split between several services searched at once, and how many strategies are applied at once.",
+            "Reads or replaces the user's lists for geneva: important and unimportant services of the \"Авто\" mode, no_search — services no bypass is looked for (they leave the problems; an applied strategy stays), and excluded — never touched by any geneva bypass (a VPN or proxy server). important, unimportant and no_search take domains (with subdomains), zones (*.ru), patterns (*google*), addresses, subnets and AS numbers (AS12389, its announced prefixes are fetched from RIPEstat, only the number is sent); excluded takes domains, addresses and subnets only. A list left out stays as it is. Also whether site strategies are applied by name (geneva_c 2.0), whether the search threads are split between several services searched at once, how many strategies are applied at once, and the profile engine's threads (geneva_c 2.0.2).",
             S.Obj([
                 ("important", S.Arr("Important services", S.Str("A domain, an address or a subnet", 260), 200)),
                 ("unimportant", S.Arr("Unimportant services", S.Str("A domain, an address or a subnet", 260), 200)),
@@ -92,7 +92,9 @@ public sealed class GenevaTools(McpSession session)
                 ("known_important", S.Bool("YouTube, Discord, Telegram, WhatsApp, Instagram and X count as important (default true)")),
                 ("by_name", S.Bool("Apply site strategies by name too (geneva_c 2.0; default true)")),
                 ("split_workers", S.Bool("Split the search threads between up to 4 services searched at once (true), or give them all to one service at a time (false, default)")),
-                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 16, up to the 300 services the mode keeps); each search side by side needs one for its trials", 1, Core.Geneva.Auto.AutoRules.MaxServices)),
+                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues) — with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
+                ("engine_workers", S.Int("The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 4, up to 64; Windows stays single-threaded", 1, Core.Geneva.Auto.AutoRules.EngineWorkersMax)),
+                ("retry_cooldown", S.Bool("A service the search could not help waits a growing pause before the next try (default true); off, every one retries every 15 minutes, important ones get their flat 30 minutes either way")),
             ])),
     ];
 
@@ -237,7 +239,10 @@ public sealed class GenevaTools(McpSession session)
             ["split_workers"] = session.Host.Geneva?.AutoSplit,
             ["searches_at_once"] = session.Host.Geneva?.AutoSearches,
             ["max_groups"] = session.Host.Geneva?.AutoGroups,
+            ["engine_workers"] = session.Host.Geneva?.EngineWorkers,
+            ["retry_cooldown"] = session.Host.Geneva?.RetryCooldown,
             ["by_name"] = v.ByName,
+            ["engine"] = v.Engine ? "the working strategies run as profiles of one geneva process (geneva_c 2.0.2)" : null,
             ["x_actions"] = v.Ext,
             ["limited"] = v.Limited ? "Windows with geneva_c older than 1.1: strategies are found but not applied" : null,
             ["problems"] = new JsonArray([.. v.Problems.Select(p => (JsonNode)p)]),
@@ -305,6 +310,10 @@ public sealed class GenevaTools(McpSession session)
             g.AutoSplit = split;
         if ((int?)a["max_groups"] is { } maxGroups)
             g.AutoGroups = maxGroups;
+        if ((int?)a["engine_workers"] is { } engineWorkers)
+            g.EngineWorkers = engineWorkers;
+        if ((bool?)a["retry_cooldown"] is { } retryCooldown)
+            g.RetryCooldown = retryCooldown;
         return new JsonObject
         {
             ["ok"] = true,
@@ -318,6 +327,8 @@ public sealed class GenevaTools(McpSession session)
             ["by_name"] = g.ByName,
             ["split_workers"] = g.AutoSplit,
             ["max_groups"] = g.AutoGroups,
+            ["engine_workers"] = g.EngineWorkers,
+            ["retry_cooldown"] = g.RetryCooldown,
         };
     }
 
@@ -465,6 +476,7 @@ public sealed class GenevaTools(McpSession session)
                 ["rate_percent"] = e.Rate,
                 ["country"] = e.Country,
                 ["test"] = e.Test,
+                ["ext"] = e.Ext,
                 ["description"] = e.Description,
             })]),
         };

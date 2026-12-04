@@ -905,16 +905,27 @@ public sealed class AutoBook
         Move(s, AutoStatus.Applied, now, "обход работает");
     }
 
-    /// <summary>Nothing worked: the next search (continued, with more generations) after a growing pause.</summary>
-    public void NotFound(string key, DateTime now)
+    /// <summary>
+    /// Nothing worked: the next search (continued, with more generations) after a pause. An important service never
+    /// waits the growing cooldown — a flat half hour; with the cooldown checkbox off every service retries sooner;
+    /// otherwise the pause starts at <see cref="AutoRules.RetryPause"/> and doubles up to <see cref="AutoRules.MaxRetryPause"/>.
+    /// </summary>
+    public void NotFound(string key, DateTime now, bool cooldown)
     {
         if (Find(key) is not { } s)
             return;
         s.Attempts++;
-        var pause = TimeSpan.FromTicks(Math.Min(AutoRules.MaxRetryPause.Ticks, AutoRules.RetryPause.Ticks * (1L << Math.Min(s.Attempts - 1, 10))));
+        var pause = AutoPriorities.Effective(s, now) == AutoPriority.Important ? AutoRules.RetryPauseImportant
+            : !cooldown ? AutoRules.RetryPauseFlat
+            : TimeSpan.FromTicks(Math.Min(AutoRules.MaxRetryPause.Ticks, AutoRules.RetryPause.Ticks * (1L << Math.Min(s.Attempts - 1, 10))));
         s.NextCheck = now + pause;
-        Move(s, AutoStatus.NotFound, now, $"обход не найден, следующая попытка через {pause.TotalHours.ToString("0", CultureInfo.InvariantCulture)} ч");
+        Move(s, AutoStatus.NotFound, now, $"обход не найден, следующая попытка через {Pause(pause)}");
     }
+
+    /// <summary>An hour and more counts in hours, a shorter pause in minutes.</summary>
+    private static string Pause(TimeSpan pause) => pause.TotalHours >= 1
+        ? $"{pause.TotalHours.ToString("0", CultureInfo.InvariantCulture)} ч"
+        : $"{Math.Max(1, Math.Round(pause.TotalMinutes)).ToString("0", CultureInfo.InvariantCulture)} мин";
 
     /// <summary>Back to watching (the user's "Сбросить" on one service): its strategy is no longer applied.</summary>
     public void Reset(string key, DateTime now)

@@ -677,8 +677,10 @@ public class AutoTests
         Assert.Contains("[profile p1-tcp-", ini);
         Assert.Contains("fragment_tcp_34", ini);
         Assert.Contains("filter-tcp = 443\n", ini);
-        Assert.Contains("ipset = /engine/ips-0.txt\n", ini);
-        Assert.Contains("strategy-file = /engine/strategy-0.txt\n", ini);
+        // the paths inside the ini are the platform's own (geneva takes both separators): expect them built
+        // the same way the ini builds them, so the assert holds on Windows too
+        Assert.Contains($"ipset = {Path.Combine("/engine", "ips-0.txt")}\n", ini);
+        Assert.Contains($"strategy-file = {Path.Combine("/engine", "strategy-0.txt")}\n", ini);
         // the quic profile: udp only, its own files
         Assert.Contains("filter-udp = 443\n", ini);
         Assert.DoesNotContain("filter-tcp = 1-65535", ini);

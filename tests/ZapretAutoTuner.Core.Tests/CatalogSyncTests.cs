@@ -75,6 +75,17 @@ public sealed class CatalogSyncTests
     }
 
     [Fact]
+    public void The_arrays_are_still_read_in_the_form_before_the_second_const()
+    {
+        // 1.0.8 doubled the const (`static const char * const`); the verifier keeps reading
+        // the older trees too, where the arrays are `static const char *`.
+        var old = ProtocolC.Replace("static const char * const ", "static const char * ", StringComparison.Ordinal);
+        Assert.NotEqual(old, ProtocolC);
+        var problems = CatalogVerifier.Verify(LuaCatalog.Default, LuaSourceIndex.FromDirectory(LuaDir), old);
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
     public void Lua_compat_constants_agree()
     {
         Assert.Equal(AppInfo.LuaCompatVersion, LuaCatalog.Default.Data.LuaCompat);

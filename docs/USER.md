@@ -285,7 +285,7 @@ geneva не идёт. Если обход перестал работать ил
    «Копия» (с удалением старого — переименование), счётчик записей и
    повторов с кнопкой «Убрать повторы». В хостлисте `^домен` — только сам
    домен без поддоменов, `!домен` — исключение из этого списка (например,
-   `com` и `!vk.com` — все сайты .com, кроме vk.com; работает с zapret2 1.0.7).
+   `com` и `!vk.com` — все сайты .com, кроме vk.com; работает с zapret2 1.0.8).
 8. **Подбор geneva для сайта (geneva вручную).** Свой подбор geneva для одного
    сайта в три шага: «Подбор» — генетический поиск стратегии для
    заблокированного сайта (каждую стратегию программа проверяет полной
@@ -580,7 +580,7 @@ geneva_c 1.1 or newer.
 7. **Resources** keeps your hostlists, ipsets, blobs and Lua scripts. A name may
    have an extension: "youtube.txt" is saved as "youtube". In a hostlist
    `^domain` means the domain without subdomains and `!domain` excludes it from
-   that list (`com` and `!vk.com` are all .com sites but vk.com; zapret2 1.0.7).
+   that list (`com` and `!vk.com` are all .com sites but vk.com; zapret2 1.0.8).
 8. **Search for a site (manual geneva)** is your own geneva search for one
    site in three steps: Search (a genetic search for a blocked site, every
    strategy judged by a full page load, with the generation, percent, best

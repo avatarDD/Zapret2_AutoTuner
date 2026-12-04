@@ -140,6 +140,26 @@ internal static class GenevaEngine
         return sum;
     }
 
+    /// <summary>
+    /// Strategies whose port-only lane the profile cap cut away (AutoPlan.Profiles drops the port-only profiles
+    /// first): the address profile survives, so the strategy runs, but no profile watches the local ports of
+    /// its peer services any more — worth saying out loud instead of leaving the peers looking covered.
+    /// </summary>
+    internal static HashSet<string> CutLanes(IReadOnlyDictionary<string, List<AutoTarget>> wanted, IReadOnlyList<AutoProfile> profiles)
+    {
+        var cut = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (strategy, targets) in wanted)
+        {
+            int lane = targets.Count(t => t.ByLocalPort);
+            if (lane == 0)
+                continue;
+            int kept = profiles.Where(p => p.Strategy == strategy).Sum(p => p.Targets.Count(t => t.ByLocalPort));
+            if (kept < lane)
+                cut.Add(strategy);
+        }
+        return cut;
+    }
+
     /// <summary>One profile's growth since the previous slice, and its live flows right now.</summary>
     public sealed record FlowStat(long Out, long In, int Flows);
 

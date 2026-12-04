@@ -916,6 +916,7 @@ internal sealed class GenevaManager : IDisposable
         // the profiles beyond geneva's cap were cut (the port-only ones first): only the strategies that got a
         // profile run, the others are said so instead of shown as working
         var fitted = profiles.Select(p => p.Strategy).ToHashSet(StringComparer.Ordinal);
+        var cutLanes = GenevaEngine.CutLanes(wanted, profiles);
         foreach (var strategy in wanted.Keys)
         {
             if (!fitted.Contains(strategy))
@@ -924,6 +925,12 @@ internal sealed class GenevaManager : IDisposable
                 reply.Problems.Add($"больше профилей, чем держит geneva ({AutoRules.MaxProfiles}): для {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" и ещё {names.Count - 5}" : "")} обход не применён"
                     + $" / more profiles than geneva holds ({AutoRules.MaxProfiles}): no bypass applied for {names.Count} service(s)");
                 continue;
+            }
+            if (cutLanes.Contains(strategy))
+            {
+                var names = spellings[strategy];
+                reply.Problems.Add($"лимит профилей geneva ({AutoRules.MaxProfiles}) отрезал порт-цели: для {string.Join(", ", names.Take(5))}{(names.Count > 5 ? $" и ещё {names.Count - 5}" : "")} локальные порты без обхода"
+                    + $" / geneva's profile limit ({AutoRules.MaxProfiles}) cut the port targets: the local ports of {names.Count} service(s) are left without a bypass");
             }
             var state = new GenevaAutoGroupState { Strategy = strategy, Id = _engine!.Id, Queue = AutoRules.EngineQueueBase, Pid = _engine.Pid };
             state.Requested.AddRange(spellings[strategy]);

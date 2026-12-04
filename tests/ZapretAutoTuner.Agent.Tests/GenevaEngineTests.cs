@@ -205,4 +205,26 @@ public class GenevaEngineTests
         var grown = f.Feed(Slice(false, Flow("p1", "10.0.0.1", 10000, 5, 5)));
         Assert.Equal((5L, 5L, 1), (grown["p1"].Out, grown["p1"].In, grown["p1"].Flows));
     }
+
+    [Fact]
+    public void A_strategy_that_lost_only_its_port_lane_is_told_apart_from_a_fitting_one()
+    {
+        // two mixed groups (an address and a peer port each); the cap keeps both address lanes but
+        // only the first group's peer profile
+        static AutoTarget Addr(params byte[] ip) => new() { Addresses = [new IPAddress(ip)], TcpPorts = "443" };
+        var peer = new AutoTarget { ByLocalPort = true, UdpPorts = "51820" };
+        var s1 = "fragment{tcp:1:True}-| \\/";
+        var s2 = "fragment{tcp:2:True}-| \\/";
+        var groups = new[]
+        {
+            new AutoGroup(s1, [], [Addr(1, 2, 3, 4), peer]),
+            new AutoGroup(s2, [], [Addr(5, 6, 7, 8), peer]),
+        };
+        var profiles = AutoPlan.Profiles(groups, maxProfiles: 3);
+        Assert.Equal(3, profiles.Count); // both address lanes plus the first peer
+        var wanted = new Dictionary<string, List<AutoTarget>> { [s1] = groups[0].Targets.ToList(), [s2] = groups[1].Targets.ToList() };
+        var cut = GenevaEngine.CutLanes(wanted, profiles);
+        Assert.DoesNotContain(s1, cut);
+        Assert.Contains(s2, cut); // the strategy runs for its address, its peer's local port is uncovered
+    }
 }

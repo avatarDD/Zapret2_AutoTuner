@@ -1,28 +1,680 @@
 {
  "format": "zapret-gui/geneva-strategies",
- "version": 1,
- "exported_at": "2026-11-04T00:35:20Z",
- "comment": "Стартовый набор: стратегии, которые режим «Авто» нашёл и проверил у пользователя (zapret-gui, ноябрь 2026). Каждая всё равно проверяется на трафике сервиса перед применением.",
+ "version": 2,
+ "exported_at": "2026-12-03T17:12:05Z",
+ "comment": "Стартовый набор рабочих стратегий: выгрузка zapret-gui (декабрь 2026) и две стратегии из прежнего набора; три стратегии выгрузки не вошли — их фейки (z2_quic_4, z2_tls_clienthello_activated) не входят в бандл zapret2. Каждая всё равно проверяется на живом трафике сервиса перед применением.",
  "items": [
   {
-   "strategy": "[TCP:flags:PA]-fragment{tcp:34:True:17}-| \\/ [TCP:seq:2285867905:4]-tamper{TCP:options-altchksumopt:replace:}-|",
+   "strategy": "[FLOW:n:a]-xoob{urp=b}-| \\/",
    "transport": "tcp",
-   "services": ["youtube.com", "googlevideo.com", "ytimg.com", "ggpht.com", "google.com", "googleusercontent.com", "googleadservices.com", "x.com", "twimg.com", "discord.com", "viber.com", "speedtest.net", "torproject.org", "ntc.party", "bip.com", "pornolab.net", "xvideos.com"]
+   "services": [
+    "2ip.io",
+    "adobe.io",
+    "aka.ms",
+    "aliexpress.com",
+    "aliexpress.ru",
+    "android.googleapis.com",
+    "app-measurement.com",
+    "apptracer.ru",
+    "arenabg.com",
+    "askit-app.de",
+    "b02.azurefd.net",
+    "bitchute.com",
+    "content-autofill.googleapis.com",
+    "criteo.com",
+    "dns.google",
+    "doubleclick.net",
+    "ebay-us.com",
+    "facebook.com",
+    "firebaseinstallations.googleapis.com",
+    "firebaselogging-pa.googleapis.com"
+   ],
+   "fitness": 399,
+   "ext": true
+  },
+  {
+   "strategy": "[TCP:flags:PA]-fragment{tcp:34:True:17}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "avito.ru",
+    "discord.com",
+    "discord.gg",
+    "discordapp.com",
+    "example.com",
+    "fbcdn.net",
+    "fdmf.ch",
+    "instantmessaging-pa.googleapis.com",
+    "microsoft.com",
+    "mstdn.party",
+    "nalog.ru",
+    "speedtest.net",
+    "steampipe.akamaized.net",
+    "thecuriositylibrary.com",
+    "ui-arts.com"
+   ],
+   "fitness": 398
+  },
+  {
+   "strategy": "[FLOW:n:a]-xoob{urp=midsld}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "browser-intake-datadoghq.com",
+    "cloudflare-ech.com",
+    "cloudflare.com",
+    "cloudflareinsights.com",
+    "firebaseremoteconfig.googleapis.com",
+    "firebaseremoteconfigrealtime.googleapis.com",
+    "linkedin.com",
+    "live.com",
+    "npmjs.org",
+    "opencode.ai",
+    "optimizationguide-pa.googleapis.com",
+    "rutracker.cc",
+    "vk.ru"
+   ],
+   "fitness": 399,
+   "ext": true
+  },
+  {
+   "strategy": "[TCP:flags:S]-duplicate(,tamper{TCP:load:corrupt})-| \\/",
+   "transport": "tcp",
+   "services": [
+    "adobe.com",
+    "gstatic.com",
+    "gvt1.com",
+    "msftconnecttest.com",
+    "ns1p-aws-backed.global.ssl.fastly.net",
+    "office.com",
+    "office.net",
+    "virustotal.com"
+   ],
+   "fitness": 398
+  },
+  {
+   "strategy": "[TCP:options-nop:]-xdisorder{pos=1,midsld;ipfrag_disorder}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "adblockplus.org",
+    "adition.com",
+    "googlevideo.com",
+    "youtube.com"
+   ],
+   "fitness": 398,
+   "ext": true
+  },
+  {
+   "strategy": "[UDP:dport:443]-xfake{blob=z2_quic2_example_com;repeats=6;ttl=auto:-2:3-20}-| \\/",
+   "transport": "udp",
+   "services": [
+    "UDP 57.144.255.32:443",
+    "cloudflare-ech.com (QUIC)",
+    "youtube.com (QUIC)"
+   ],
+   "fitness": 400,
+   "ext": true,
+   "blobs": [
+    "z2_quic2_example_com"
+   ]
+  },
+  {
+   "strategy": "[TCP:options-mss:]-fragment{tcp:-1:False:21}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "bt4gprx.com",
+    "viber.com",
+    "torproject.org"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:28:False:48}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "ggpht.com",
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[UDP:dport:443]-xfake{blob=z2_quic_initial_rr1___sn_xguxaxjvh_n8me_googlevideo_com_kyber_1;repeats=6;ttl=auto:-2:3-20}-| \\/",
+   "transport": "udp",
+   "services": [
+    "googleusercontent.com (QUIC)",
+    "iknowwhatyoudownload.com (QUIC)"
+   ],
+   "fitness": 400,
+   "ext": true,
+   "blobs": [
+    "z2_quic_initial_rr1___sn_xguxaxjvh_n8me_googlevideo_com_kyber_1"
+   ]
   },
   {
    "strategy": "[UDP:sport:*]-duplicate(tamper{UDP:load:corrupt},)-| \\/",
    "transport": "udp",
-   "services": ["ytimg.com", "facebook.com", "cloudflare-ech.com", "stun.l.google.com"]
+   "services": [
+    "UDP 162.159.128.233:443",
+    "youtubei.googleapis.com (QUIC)",
+    "ytimg.com",
+    "facebook.com",
+    "cloudflare-ech.com",
+    "stun.l.google.com"
+   ],
+   "fitness": 400
   },
   {
-   "strategy": "[TCP:flags:PA]-fragment{tcp:-1:False}-| \\/",
+   "strategy": "[TCP:options-altchksumopt:]-xfake{blob=fake_default_tls;md5;ipid_conn}-| \\/",
    "transport": "tcp",
-   "services": ["rutor.info", "kinogo.ec", "adblockplus.org"]
+   "services": [
+    "mixpanel.com",
+    "twimg.com"
+   ],
+   "fitness": 399,
+   "ext": true
+  },
+  {
+   "strategy": "[TCP:options-eol:]-tamper{TCP:urgptr:replace:0}(tamper{TCP:urgptr:replace:0}(tamper{TCP:chksum:replace:22762}(tamper{TCP:chksum:corrupt}(xsend{ipfrag=ipfrag2;ipfrag_pos_tcp=24;ipfrag_disorder},),),),)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "edkj.club",
+    "rus.ec"
+   ],
+   "fitness": 390,
+   "ext": true
+  },
+  {
+   "strategy": "[TCP:options-eol:]-tamper{TCP:options-nop:replace:}(fragment{tcp:-1:False},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:39:False:48}-| [TCP:urgptr:0]-tamper{TCP:sport:replace:38806}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "telegram.org",
+    "torproject.org"
+   ],
+   "fitness": 384
+  },
+  {
+   "strategy": "[UDP:dport:443]-xfake{blob=fake_quic_initial;repeats=11;ttl=auto:-2:3-20}-| \\/",
+   "transport": "udp",
+   "services": [
+    "googlevideo.com (QUIC)"
+   ],
+   "fitness": 400,
+   "ext": true
+  },
+  {
+   "strategy": "[UDP:dport:443]-xfake{blob=fake_quic_initial;repeats=6;md5;badsum}-| \\/",
+   "transport": "udp",
+   "services": [
+    "discord.com (QUIC)"
+   ],
+   "fitness": 400,
+   "ext": true
+  },
+  {
+   "strategy": "[UDP:dport:443]-xfake{blob=fake_quic_initial;repeats=6;ttl=4}-| \\/",
+   "transport": "udp",
+   "services": [
+    "ytimg.com (QUIC)"
+   ],
+   "fitness": 400,
+   "ext": true
+  },
+  {
+   "strategy": "[UDP:len:28]-xudplen{increment=5;pattern_offset=1;payload=dtls_client_hello}-| \\/",
+   "transport": "udp",
+   "services": [
+    "gvt1.com (QUIC)"
+   ],
+   "fitness": 400,
+   "ext": true
   },
   {
    "strategy": "[UDP:sport:*]-duplicate(tamper{UDP:load:corrupt}(duplicate,),)-| \\/",
    "transport": "udp",
-   "services": ["doubleclick.net"]
+   "services": [
+    "bt4gprx.com (QUIC)",
+    "doubleclick.net"
+   ],
+   "fitness": 400
+  },
+  {
+   "strategy": "[TCP:dataofs:5]-fragment{tcp:56:True:24}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "nalog.gov.ru"
+   ],
+   "fitness": 399
+  },
+  {
+   "strategy": "[UDP:sport:*]-xudplen{increment=4;payload=all}-| \\/",
+   "transport": "udp",
+   "services": [
+    "DNS 1.1.1.1"
+   ],
+   "fitness": 399,
+   "ext": true
+  },
+  {
+   "strategy": "[TCP:flags:PA]-fragment{tcp:-1:False:5}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "youtubei.googleapis.com"
+   ],
+   "fitness": 398
+  },
+  {
+   "strategy": "[TCP:options-mss:]-fragment{tcp:-1:False}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "nnmclub.to"
+   ],
+   "fitness": 384
+  },
+  {
+   "strategy": "[TCP:options-nop::2]-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 399
+  },
+  {
+   "strategy": "[TCP:options-uto:]-tamper{TCP:dataofs:corrupt}-| [TCP:urgptr:0:2]-fragment{tcp:-1:True}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 396
+  },
+  {
+   "strategy": "[TCP:options-wscale::2]-tamper{TCP:urgptr:replace:28838}(tamper{TCP:dport:replace:33599}(duplicate,),)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 396
+  },
+  {
+   "strategy": "[TCP:options-nop::2]-duplicate-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}-| [TCP:options-sack:]-drop-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 395
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-tamper{TCP:dataofs:corrupt}-| [TCP:options-altchksumopt:]-tamper{TCP:dataofs:corrupt}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 394
+  },
+  {
+   "strategy": "[TCP:options-eol:]-tamper{TCP:options-nop:replace:}(fragment{tcp:-1:True:46},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-eol:]-tamper{TCP:options-sackok:replace:}(fragment{tcp:-1:False},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-nop::2]-duplicate(fragment{tcp:-1:True},)-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}(tamper{TCP:window:replace:100},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:-1:False}(tamper{TCP:options-sack:replace:},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-sack:]-tamper{TCP:options-sackok:replace:}(fragment{tcp:-1:True},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 393
+  },
+  {
+   "strategy": "[TCP:options-altchksumopt:]-fragment{tcp:39:False:48}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-md5header::3]-duplicate(,duplicate)-| [TCP:options-uto:]-tamper{TCP:chksum:corrupt}(tamper{TCP:load:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-md5header::3]-duplicate(,duplicate)-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}(tamper{TCP:load:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-nop::2]-duplicate-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}(duplicate,)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-nop::2]-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}(duplicate(,tamper{TCP:sport:replace:18538}),)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:-1:False:48}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:-1:True:5}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:19:False:9}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:50:False:25}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:52:False:48}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 392
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:39:False:48}(tamper{TCP:options-sackok:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 391
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:-1:False}(tamper{TCP:options-sack:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 390
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:-1:False}(tamper{TCP:options-sackok:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 390
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:12:False:6}(tamper{TCP:urgptr:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 390
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:40:False:18}(tamper{TCP:urgptr:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 390
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-duplicate-| [TCP:options-uto:]-tamper{TCP:dataofs:corrupt}(tamper{TCP:window:corrupt},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 390
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:39:False:48}(,tamper{TCP:options-timestamp:corrupt})-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 390
+  },
+  {
+   "strategy": "[TCP:options-altchksumopt:]-duplicate-| [TCP:options-uto:]-tamper{TCP:options-sackok:corrupt}(tamper{TCP:load:replace:__DNS_REQUEST__},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 389
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:-1:False}(tamper{TCP:urgptr:corrupt},)-| [TCP:dport:443]-drop-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 389
+  },
+  {
+   "strategy": "[TCP:dataofs:8]-fragment{tcp:-1:False}(fragment{tcp:-1:False}(tamper{TCP:options-sackok:replace:},),)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 388
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:-1:False}(,fragment{tcp:-1:True})-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 387
+  },
+  {
+   "strategy": "[TCP:options-eol:]-tamper{TCP:options-nop:replace:}(fragment{tcp:-1:False}(duplicate,),)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 386
+  },
+  {
+   "strategy": "[TCP:options-mss:]-fragment{tcp:5:True:21}(duplicate,)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 386
+  },
+  {
+   "strategy": "[TCP:options-sack:]-tamper{TCP:options-eol:replace:}(fragment{tcp:-1:False}(fragment{tcp:-1:False},),)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 386
+  },
+  {
+   "strategy": "[TCP:options-altchksumopt:]-fragment{tcp:-1:False}(,fragment{tcp:-1:False})-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 385
+  },
+  {
+   "strategy": "[TCP:options-uto:]-tamper{TCP:dataofs:corrupt}-| [TCP:urgptr:0:2]-fragment{tcp:-1:True}-| [TCP:options-wscale:9:4]-drop-| \\/",
+   "transport": "tcp",
+   "services": [
+    "199.232.172.159:443"
+   ],
+   "fitness": 385
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:19:False:9}(duplicate,)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 384
+  },
+  {
+   "strategy": "[TCP:urgptr:0]-fragment{tcp:24:True:12}(duplicate,)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 384
+  },
+  {
+   "strategy": "[TCP:options-nop:]-fragment{tcp:14:False:11}(fragment{tcp:5:True},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 383
+  },
+  {
+   "strategy": "[TCP:options-sack:]-fragment{tcp:-1:False}(tamper{TCP:options-eol:corrupt},duplicate)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 383
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:-1:False:33}-| [TCP:options-sackok:]-tamper{TCP:options-md5header:replace:}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 383
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:39:False:48}(duplicate,)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 383
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:7:True:3}(,duplicate)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 383
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:-1:False:29}(duplicate,)-| [TCP:urgptr:0]-drop-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 382
+  },
+  {
+   "strategy": "[TCP:options-sackok:]-fragment{tcp:-1:True:33}-| [TCP:urgptr:0]-tamper{TCP:options-md5header:replace:}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "torproject.org"
+   ],
+   "fitness": 382
+  },
+  {
+   "strategy": "[TCP:options-nop:]-fragment{tcp:26:True:2}(fragment{tcp:-1:False},)-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutracker.org"
+   ],
+   "fitness": 381
+  },
+  {
+   "strategy": "[TCP:flags:PA]-fragment{tcp:34:True:17}-| \\/ [TCP:seq:2285867905:4]-tamper{TCP:options-altchksumopt:replace:}-|",
+   "transport": "tcp",
+   "services": [
+    "youtube.com",
+    "googlevideo.com",
+    "ytimg.com",
+    "ggpht.com",
+    "google.com",
+    "googleusercontent.com",
+    "googleadservices.com",
+    "x.com",
+    "twimg.com",
+    "discord.com",
+    "viber.com",
+    "speedtest.net",
+    "torproject.org",
+    "ntc.party",
+    "bip.com",
+    "pornolab.net",
+    "xvideos.com"
+   ]
+  },
+  {
+   "strategy": "[TCP:flags:PA]-fragment{tcp:-1:False}-| \\/",
+   "transport": "tcp",
+   "services": [
+    "rutor.info",
+    "kinogo.ec",
+    "adblockplus.org"
+   ]
   }
  ]
 }

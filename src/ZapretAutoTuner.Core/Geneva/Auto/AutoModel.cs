@@ -277,8 +277,8 @@ public static class AutoRules
     /// <summary>The engine threads unless the user sets them (<c>GenevaState.EngineWorkers</c>).</summary>
     public const int DefaultEngineWorkers = 4;
 
-    /// <summary>Known strategies tried on a blocked service before geneva's search.</summary>
-    public const int MaxQuickCandidates = 12;
+    /// <summary>Known strategies tried on a blocked service before geneva's search (zapret-gui's quick round).</summary>
+    public const int MaxQuickCandidates = 64;
 
     /// <summary>Packets per connection that go through geneva: the handshake and the first data, not the download.</summary>
     public const int OutPackets = 12;
@@ -307,8 +307,8 @@ public static class AutoRules
     /// </summary>
     public const int WideAfter = 2;
 
-    /// <summary>Strategies the wider round tries on the service's traffic before its search.</summary>
-    public const int MaxWideCandidates = 40;
+    /// <summary>Strategies the wider round tries on the service's traffic before its search (zapret-gui's rest round).</summary>
+    public const int MaxWideCandidates = 192;
 
     public const int WidePopulation = 40;
 

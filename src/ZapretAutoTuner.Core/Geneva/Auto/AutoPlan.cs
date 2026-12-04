@@ -779,13 +779,20 @@ public static class AutoCandidates
         bool Usable(string c) => GenevaStrategyText.Problem(c) is null && (ext || !GenevaStrategyText.NeedsExt(c)) && GenevaBlobs.Available(c, loaded);
         var sharedList = (shared ?? []).ToList();
         var named = sharedList.Where(x => GenevaShare.Names(x, s.Name, s.Host)).Select(x => x.Strategy);
-        var others = sharedList.Select(x => x.Strategy).Where(x => Fits(s, x));
-        // the shared strategies were found for sites and QUIC; a resolver tries its own classics before them
+        // the named ones already went first: a duplicate in the weave would spend a pair's seat on nothing
+        var others = sharedList.Where(x => !GenevaShare.Names(x, s.Name, s.Host)).Select(x => x.Strategy).Where(x => Fits(s, x));
+        // the shared strategies were found for sites and QUIC; a resolver tries its own classics before them.
+        // For the rest the shared ones and the classics alternate: a proven strategy leads each pair, and the
+        // classics keep their seats. The proven ones hold at most half the round -- the seats the weave leaves
+        // go to the x-actions and the library of the wider one (zapret-gui runs the same sizes of rounds, 64
+        // and 192, but splits them into a separate proven round and a rest round; without the cap the december
+        // 2026 starting set, 71 strategies, would fill even the 64-seat quick one and starve the rest).
+        var seats = Math.Max(0, max / 2);
         var head = (family is null ? [] : new[] { family }).Where(c => Fits(s, c))
             .Concat(named.Where(c => Fits(s, c)))
             .Concat(running.Where(c => Fits(s, c)))
             .Concat(found.Where(c => Fits(s, c)))
-            .Concat(s.Kind == AutoKind.Dns ? classics.Concat(others) : others.Concat(classics))
+            .Concat(s.Kind == AutoKind.Dns ? classics.Concat(others) : Interleave(others.Take(seats), classics))
             .Where(Usable)
             .Distinct(StringComparer.Ordinal)
             .Take(max)
@@ -830,4 +837,26 @@ public static class AutoCandidates
     /// </summary>
     public static string Protos(AutoService s, bool wide = false) =>
         s.Kind == AutoKind.Dns ? "UDP,IP,DNS,DNSQR" : s.Transport == L4Kind.Udp ? "UDP,IP" : wide ? "TCP,IP" : "TCP";
+
+    /// <summary>Two lists woven together, the first one's item leading every pair; both run to their end.</summary>
+    private static IEnumerable<string> Interleave(IEnumerable<string> first, IEnumerable<string> second)
+    {
+        using var a = first.GetEnumerator();
+        using var b = second.GetEnumerator();
+        var moreA = a.MoveNext();
+        var moreB = b.MoveNext();
+        while (moreA || moreB)
+        {
+            if (moreA)
+            {
+                yield return a.Current;
+                moreA = a.MoveNext();
+            }
+            if (moreB)
+            {
+                yield return b.Current;
+                moreB = b.MoveNext();
+            }
+        }
+    }
 }

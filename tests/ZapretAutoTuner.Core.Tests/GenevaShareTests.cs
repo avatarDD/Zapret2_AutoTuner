@@ -185,18 +185,59 @@ public sealed class GenevaShareTests
     }
 
     [Fact]
-    public void The_starting_set_holds_the_screenshots_strategies()
+    public void The_starting_set_holds_the_working_strategies_of_zapret_gui()
     {
         var preset = GenevaShare.Preset;
-        Assert.Equal(4, preset.Count);
+        Assert.Equal(71, preset.Count);
         Assert.All(preset, p => Assert.Null(GenevaStrategyText.Problem(p.Strategy)));
+        // the december 2026 export from zapret-gui, plus the two strategies it no longer lists
         var overlap = Assert.Single(preset, p => p.Strategy == Overlap);
         foreach (var site in new[] { "youtube.com", "googlevideo.com", "discord.com", "x.com", "google.com" })
             Assert.Contains(site, overlap.Services);
         Assert.Contains(preset, p => p.Strategy == Fragment && p.Services.Contains("rutor.info"));
         Assert.Contains(preset, p => p.Strategy == Corrupt && p.Services.Contains("facebook.com"));
-        // no addresses of the user's network go out with it
+        // every strategy of the export carries the fitness it was measured with
+        Assert.All(preset.Where(p => p.Fitness is not null), p => Assert.InRange(p.Fitness!.Value, 350, 400));
+        // no address of the user's network goes out with it, whatever form it takes
         Assert.DoesNotContain(preset.SelectMany(p => p.Services), n => System.Net.IPAddress.TryParse(n, out _));
+        Assert.DoesNotContain(preset.SelectMany(p => p.Services), HasPrivateAddress);
+    }
+
+    [Fact]
+    public void With_the_full_starting_set_the_classics_and_the_library_keep_their_seats()
+    {
+        // the production shape: ~60 of the 71 fit a TCP site, and the shared pool alone would fill
+        // every seat of a round; the weave holds at most half of it for the proven ones
+        var shared = GenevaShare.Preset;
+        var quick = AutoCandidates.For(Site("example.com"), [], [], shared);
+        Assert.Contains(AutoCandidates.Tcp[0], quick); // the classics keep their seats in the short round
+        var library = new[] { @"[TCP:flags:PA]-fragment{tcp:100:True}-| \/" }; // a stand-in the classics do not hold
+        var wide = AutoCandidates.For(Site("example.com"), [], [], shared, extra: library,
+            max: AutoRules.MaxWideCandidates, wide: true);
+        Assert.Contains(library[0], wide); // and the library still reaches the wider one
+        Assert.Contains(AutoCandidates.Tcp[0], wide);
+        // the cap itself, pinned: the preset strategies that do not name this site
+        // keep at most half of the short round for themselves, whatever the pool grows to
+        var nonNaming = shared.Where(x => !GenevaShare.Names(x, "example.com")).Select(x => x.Strategy).ToHashSet();
+        Assert.True(quick.Where(nonNaming.Contains).Count() <= AutoRules.MaxQuickCandidates / 2,
+            "the shared pool holds at most half of the short round");
+    }
+
+    /// <summary>Tells a private IPv4/IPv6 literal inside a service name like "UDP 162.159.128.233:443".</summary>
+    private static bool HasPrivateAddress(string name)
+    {
+        foreach (var part in name.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var candidate = part.Trim('(', ')', '[', ']').Split(':')[0];
+            if (!System.Net.IPAddress.TryParse(candidate, out var ip))
+                continue;
+            if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && ip.GetAddressBytes() is var b4
+                && (b4[0] == 10 || b4[0] == 127 || (b4[0] == 172 && b4[1] >= 16 && b4[1] <= 31) || (b4[0] == 192 && b4[1] == 168) || (b4[0] == 169 && b4[1] == 254)))
+                return true;
+            if (ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 && ip.IsIPv6LinkLocal)
+                return true;
+        }
+        return false;
     }
 
     [Theory]
@@ -243,8 +284,11 @@ public sealed class GenevaShareTests
     [Fact]
     public void The_wider_round_adds_the_library_and_tries_more()
     {
-        var library = Enumerable.Range(1, 60).Select(i => $"[TCP:flags:PA]-fragment{{tcp:{i}:False}}-| \\/").ToList();
-        var c = AutoCandidates.For(Site("a.com"), [], [], GenevaShare.Preset, library, AutoRules.MaxWideCandidates);
+        // a small hand-made shared list, so the case says what it tests -- the wide round reaching
+        // past the shared and the classics into the library -- and not the preset's current size
+        var shared = new[] { new GenevaSharedStrategy { Strategy = Overlap, Services = ["youtube.com"] } };
+        var library = Enumerable.Range(1, 200).Select(i => $"[TCP:flags:PA]-fragment{{tcp:{i}:False}}-| \\/").ToList();
+        var c = AutoCandidates.For(Site("a.com"), [], [], shared, library, AutoRules.MaxWideCandidates);
         Assert.Equal(AutoRules.MaxWideCandidates, c.Count);
         Assert.Contains(library[0], c);
         Assert.Equal(c.Count, c.Distinct().Count());

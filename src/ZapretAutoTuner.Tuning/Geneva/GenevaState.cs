@@ -118,26 +118,33 @@ public sealed record GenevaState
 
     public GenevaAutoState Auto { get; init; } = new();
 
-    /// <summary>Strategies judged at once by a search (geneva's workers), manual and "Авто": 1 to 8.</summary>
-    public int Workers { get; init; } = 1;
+    /// <summary>
+    /// Strategies judged at once by a search (geneva's workers), manual and "Авто": 1 to
+    /// <see cref="GenevaArgv.MaxWorkers"/>. The maximum out of the box — the program runs on a PC, not a router
+    /// (issue #57 follow-up, user asked for the maximum defaults on 2026-12-12).
+    /// </summary>
+    public int Workers { get; init; } = GenevaArgv.MaxWorkers;
 
     /// <summary>
     /// The "Авто" mode splits <see cref="Workers"/> between several services searched at once (up to
-    /// <see cref="GenevaArgv.MaxSearches"/>); off: all of them search one service at a time.
+    /// <see cref="GenevaArgv.MaxSearches"/>); off: all of them search one service at a time. On by default — the
+    /// program runs on a PC, not a router, so several services go at once.
     /// </summary>
-    public bool AutoSplit { get; init; }
+    public bool AutoSplit { get; init; } = true;
 
     /// <summary>
-    /// Strategies the "Авто" mode applies at once, one group (<c>geneva run</c>) each: <see cref="AutoRules.DefaultMaxGroups"/>
-    /// by default, any number the user sets. The searches' trials need groups of their own too.
+    /// Strategies the "Авто" mode applies at once, one group (<c>geneva run</c>) each: <see cref="AutoRules.MaxGroupsLimit"/>
+    /// (the maximum) by default, any number the user sets. With geneva_c 2.0.2+ the running strategies are profiles of
+    /// one process (up to <see cref="AutoRules.MaxProfiles"/>), so this number only bounds the fallback of older builds.
     /// </summary>
-    public int AutoGroups { get; init; } = AutoRules.DefaultMaxGroups;
+    public int AutoGroups { get; init; } = AutoRules.MaxGroupsLimit;
 
     /// <summary>
     /// The profile engine's threads (<c>--ext-workers</c>, geneva_c's feature <c>ext_workers</c>, Linux):
-    /// the queues the firewall hands the packets to. Windows runs one whatever is set.
+    /// the queues the firewall hands the packets to. Windows runs one whatever is set. The maximum
+    /// (<see cref="AutoRules.EngineWorkersMax"/>) by default — the same PC-not-a-router reasoning.
     /// </summary>
-    public int EngineWorkers { get; init; } = AutoRules.DefaultEngineWorkers;
+    public int EngineWorkers { get; init; } = AutoRules.EngineWorkersMax;
 
     /// <summary>
     /// The "Кулдаун повторного подбора" checkbox (zapret-gui v0.27.00): a service that found nothing waits a growing

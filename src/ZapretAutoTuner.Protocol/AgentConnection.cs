@@ -32,8 +32,9 @@ public sealed class AgentLaunchOptions
 
     public TimeSpan HeartbeatInterval { get; init; } = TimeSpan.FromSeconds(1);
 
-    /// <summary>The Agent cleans up after this long without heartbeats.</summary>
-    public TimeSpan HeartbeatTimeout { get; init; } = TimeSpan.FromSeconds(3);
+    /// <summary>The Agent cleans up after this long without heartbeats. Generous: a busy machine may stall the UI's
+    /// heartbeat loop for seconds (issue #57), and a self-kill mid-run stops the bypass and the searches with it.</summary>
+    public TimeSpan HeartbeatTimeout { get; init; } = TimeSpan.FromSeconds(15);
 
     public TimeSpan StartTimeout { get; init; } = TimeSpan.FromSeconds(60);
 
@@ -197,7 +198,10 @@ public sealed class AgentConnection : IAsyncDisposable
             try
             {
                 await Task.Delay(interval, ct);
-                LastHeartbeat = await Client.HeartbeatAsync(new HeartbeatRequest { UiPid = Environment.ProcessId }, deadline: DateTime.UtcNow.AddSeconds(2), cancellationToken: ct);
+                // generous on purpose: during an "Авто" run the pipe carries engine events and stats streams and the
+                // UI checks sites — a heartbeat can be late by seconds without anything being wrong (issue #57).
+                // The Agent's own watchdog waits HeartbeatTimeout for the whole silence, so one late reply is harmless.
+                LastHeartbeat = await Client.HeartbeatAsync(new HeartbeatRequest { UiPid = Environment.ProcessId }, deadline: DateTime.UtcNow.AddSeconds(5), cancellationToken: ct);
                 failures = 0;
             }
             catch (OperationCanceledException)
@@ -210,7 +214,7 @@ public sealed class AgentConnection : IAsyncDisposable
             }
             catch (RpcException e)
             {
-                if (++failures >= 3)
+                if (++failures >= 5)
                 {
                     Lost?.Invoke(this, e);
                     return;

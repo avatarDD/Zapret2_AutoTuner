@@ -229,7 +229,7 @@ public sealed partial class AutoViewModel : PageViewModel
         }
     }
 
-    /// <summary>Strategies applied at once (one group each): 16 by default, at most the groups' queues (64).</summary>
+    /// <summary>Strategies applied at once (one group each): 64 (the groups' queues' limit) by default.</summary>
     [ObservableProperty]
     private decimal? _maxGroups;
 

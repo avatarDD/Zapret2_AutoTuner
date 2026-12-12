@@ -27,4 +27,15 @@ public class GenevaObserverTests
         Assert.True(int.Parse(argv[p + 1]) > 0);
         Assert.DoesNotContain("-q", argv);
     }
+
+    [Fact]
+    public void Queue_rules_need_the_firewall_only_on_Linux()
+    {
+        // the bug: on Windows the Agent has no firewall by design (the engine's WinDivert filter does the capture),
+        // and the old guard threw «нет firewall для правил очереди» on every auto apply and search
+        Assert.True(GenevaManager.NeedsQueueFirewall(hasRules: true, windows: false));
+        Assert.False(GenevaManager.NeedsQueueFirewall(hasRules: true, windows: true));
+        Assert.False(GenevaManager.NeedsQueueFirewall(hasRules: false, windows: false));
+        Assert.False(GenevaManager.NeedsQueueFirewall(hasRules: false, windows: true));
+    }
 }

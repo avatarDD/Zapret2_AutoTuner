@@ -32,8 +32,9 @@ internal sealed class AgentOptions
     /// <summary>Directory for engine logs, captures and the Agent state file.</summary>
     public string? DataDir { get; set; }
 
-    /// <summary>Clean up when no heartbeat arrives for this long.</summary>
-    public TimeSpan HeartbeatTimeout { get; set; } = TimeSpan.FromSeconds(3);
+    /// <summary>Clean up when no heartbeat arrives for this long (the UI passes its own value; this default stands
+    /// for an Agent started without --heartbeat-timeout, e.g. by hand).</summary>
+    public TimeSpan HeartbeatTimeout { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>Clean up when the first heartbeat does not arrive for this long after the start.</summary>
     public TimeSpan StartupGrace { get; set; } = TimeSpan.FromSeconds(30);

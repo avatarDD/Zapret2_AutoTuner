@@ -218,6 +218,7 @@ public sealed class GenevaControllerTests
     {
         var rig = new Rig();
         var g = rig.Make();
+        g.AutoSplit = false;
         g.Workers = 8;
         Assert.Equal((1, 8), (g.AutoSearches, g.AutoWorkers));
         g.AutoSplit = true;
@@ -267,7 +268,7 @@ public sealed class GenevaControllerTests
     {
         var store = new MemoryGenevaStore();
         var g = new GenevaController(_ => throw new InvalidOperationException(), store, (h, p, t, l, _, ct) => Task.FromResult(Reset(h)));
-        Assert.Equal(1, g.Workers);
+        Assert.Equal(32, g.Workers);
         g.Workers = 4;
         g.Workers = 99;
         Assert.Equal(32, g.Workers);

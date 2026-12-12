@@ -404,7 +404,7 @@ public sealed class GenevaAutoTests
     [Fact]
     public async Task With_all_threads_on_one_service_the_services_wait_their_turn()
     {
-        var (controller, auto, agent, _, _) = Make(works: "nothing works", saved: TwoBlockedResolvers());
+        var (controller, auto, agent, _, _) = Make(works: "nothing works", saved: TwoBlockedResolvers() with { AutoSplit = false });
         agent.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         await using var _c = controller;
         await using var _a = auto;
@@ -421,7 +421,7 @@ public sealed class GenevaAutoTests
     [Fact]
     public async Task An_important_service_searches_deeper_and_never_waits_the_growing_cooldown()
     {
-        var saved = TwoBlockedResolvers();
+        var saved = TwoBlockedResolvers() with { AutoSplit = false };
         saved.Auto.Services[0].UserPriority = AutoUserPriority.Important;
         var (controller, auto, agent, _, _) = Make(works: "nothing works", saved: saved);
         agent.Hold = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -473,7 +473,7 @@ public sealed class GenevaAutoTests
         GenevaAutoApplyRequest last;
         lock (agent.AutoApplied)
             last = agent.AutoApplied[^1];
-        Assert.Equal(4, last.EngineWorkers);
+        Assert.Equal(AutoRules.EngineWorkersMax, last.EngineWorkers);
         var g = Assert.Single(auto.View.Groups);
         Assert.Equal("engine", g.Id);
         Assert.Equal(340, g.Queue);

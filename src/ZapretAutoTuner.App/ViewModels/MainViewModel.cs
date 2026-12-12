@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ZapretAutoTuner.App.Services;
+using ZapretAutoTuner.Core;
 
 namespace ZapretAutoTuner.App.ViewModels;
 
@@ -141,7 +142,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>The window's title names the page, so the taskbar and a screen reader say where the user is.</summary>
-    public string WindowTitle => $"{Current.Title} — Zapret2 AutoTuner";
+    public string WindowTitle => $"{Current.Title} — Zapret2 AutoTuner {AppInfo.Version}";
 
     /// <summary>Ctrl+1…9: the n-th page of the menu.</summary>
     [RelayCommand]

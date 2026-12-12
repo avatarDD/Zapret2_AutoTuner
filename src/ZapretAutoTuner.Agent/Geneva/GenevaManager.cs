@@ -650,6 +650,11 @@ internal sealed class GenevaManager : IDisposable
             reply.Problems.Add("эта geneva_c на Windows не умеет фильтр по адресам (--filter): обход не применён, нужна geneva_c 1.1 / this geneva_c cannot filter by address on Windows (--filter): nothing applied, geneva_c 1.1 is needed");
             return reply;
         }
+        else if (r.Hosts.Count > 0 && windows && !feats.Contains("filter"))
+        {
+            // without --filter the host process cannot aim at addresses; say so instead of applying nothing silently
+            reply.Problems.Add("эта geneva_c на Windows не умеет фильтр по адресам (--filter): по именам не применён, нужна geneva_c 1.1 / this geneva_c cannot filter by address on Windows (--filter): nothing applied by name, geneva_c 1.1 is needed");
+        }
         else if (NeedsQueueFirewall(r.Groups.Count > 0 || r.Hosts.Count > 0, windows) && _firewall is null)
         {
             throw new GenevaStartException("нет firewall для правил очереди / no firewall for the queue rules");

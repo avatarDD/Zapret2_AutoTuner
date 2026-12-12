@@ -589,6 +589,15 @@ internal sealed class GenevaManager : IDisposable
     }
 
     /// <summary>
+    /// Only Linux queues the targets with firewall rules (nft/iptables) into geneva's NFQUEUE (see
+    /// <see cref="AutoApplyAsync"/>). On Windows the Agent has no firewall manager at all (AgentHost makes it
+    /// Linux-only by design): the capture is geneva's own WinDivert filter (the engine's <c>--filter-file</c>,
+    /// <c>set_filter</c> on the old per-strategy processes), so its absence is the normal state and must never
+    /// refuse the apply — that throw was the Windows "Авто" bug of v1.7.0.
+    /// </summary>
+    internal static bool NeedsQueueFirewall(bool hasRules, bool windows) => hasRules && !windows;
+
+    /// <summary>
     /// Makes the running groups match <paramref name="r"/>: a strategy that stays keeps its process (its targets are
     /// replaced), a new one starts on a free queue, a dropped one stops. Linux: the targets become rules in the engine
     /// firewall (addresses, ports, the first packets of each connection, geneva's own packets skipped) and geneva runs
@@ -641,7 +650,12 @@ internal sealed class GenevaManager : IDisposable
             reply.Problems.Add("эта geneva_c на Windows не умеет фильтр по адресам (--filter): обход не применён, нужна geneva_c 1.1 / this geneva_c cannot filter by address on Windows (--filter): nothing applied, geneva_c 1.1 is needed");
             return reply;
         }
-        else if ((r.Groups.Count > 0 || r.Hosts.Count > 0) && _firewall is null)
+        else if (r.Hosts.Count > 0 && windows && !feats.Contains("filter"))
+        {
+            // without --filter the host process cannot aim at addresses; say so instead of applying nothing silently
+            reply.Problems.Add("эта geneva_c на Windows не умеет фильтр по адресам (--filter): по именам не применён, нужна geneva_c 1.1 / this geneva_c cannot filter by address on Windows (--filter): nothing applied by name, geneva_c 1.1 is needed");
+        }
+        else if (NeedsQueueFirewall(r.Groups.Count > 0 || r.Hosts.Count > 0, windows) && _firewall is null)
         {
             throw new GenevaStartException("нет firewall для правил очереди / no firewall for the queue rules");
         }

@@ -57,7 +57,11 @@ public class CheckerTests
                     Addresses = [IPAddress.Loopback],
                     Port = ports[t.Host],
                     Pause = TimeSpan.Zero,
-                    TweakHttp = h => h with { TrustedRoots = TestCerts.Roots, StallTimeout = TimeSpan.FromSeconds(1) },
+                    // the loopback handshake is instant when the machine is idle, but a loaded CI runner can starve
+                    // SslStream past the 5 s default: the probe then says TlsTimeout and the classifier reads SniBlock
+                    // instead of the 16 KB stall this test is about. The test is about stalls, not handshake timing —
+                    // relax the handshake to the probe's own total cap; the 1 s stall timeout stays as the trigger.
+                    TweakHttp = h => h with { TrustedRoots = TestCerts.Roots, StallTimeout = TimeSpan.FromSeconds(1), HandshakeTimeout = TimeSpan.FromSeconds(15) },
                 },
             });
 

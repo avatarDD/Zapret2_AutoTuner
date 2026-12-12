@@ -92,7 +92,7 @@ public sealed class GenevaTools(McpSession session)
                 ("known_important", S.Bool("YouTube, Discord, Telegram, WhatsApp, Instagram and X count as important (default true)")),
                 ("by_name", S.Bool("Apply site strategies by name too (geneva_c 2.0; default true)")),
                 ("split_workers", S.Bool("Split the search threads between up to 4 services searched at once (true, default), or give them all to one service at a time (false)")),
-                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 64 — the groups' queues' limit; with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
+                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 64 — the groups' queues' limit) — with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
                 ("engine_workers", S.Int("The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 64 (the maximum), up to 64; Windows stays single-threaded", 1, Core.Geneva.Auto.AutoRules.EngineWorkersMax)),
                 ("retry_cooldown", S.Bool("A service the search could not help waits a growing pause before the next try (default true); off, every one retries every 15 minutes, important ones get their flat 30 minutes either way")),
             ])),

@@ -91,9 +91,9 @@ public sealed class GenevaTools(McpSession session)
                 ("no_search", S.Arr("Not searched for", S.Str("A domain, a zone, a pattern, an address, a subnet or an AS", 260), 200)),
                 ("known_important", S.Bool("YouTube, Discord, Telegram, WhatsApp, Instagram and X count as important (default true)")),
                 ("by_name", S.Bool("Apply site strategies by name too (geneva_c 2.0; default true)")),
-                ("split_workers", S.Bool("Split the search threads between up to 4 services searched at once (true), or give them all to one service at a time (false, default)")),
-                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 16, up to 64, the groups' queues) — with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
-                ("engine_workers", S.Int("The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 4, up to 64; Windows stays single-threaded", 1, Core.Geneva.Auto.AutoRules.EngineWorkersMax)),
+                ("split_workers", S.Bool("Split the search threads between up to 4 services searched at once (true, default), or give them all to one service at a time (false)")),
+                ("max_groups", S.Int("Strategies applied at once, one geneva process each (default 64 — the groups' queues' limit; with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them", 1, Core.Geneva.Auto.AutoRules.MaxGroupsLimit)),
+                ("engine_workers", S.Int("The profile engine's threads (geneva_c 2.0.2): how many NFQUEUE queues the one process reads on Linux, default 64 (the maximum), up to 64; Windows stays single-threaded", 1, Core.Geneva.Auto.AutoRules.EngineWorkersMax)),
                 ("retry_cooldown", S.Bool("A service the search could not help waits a growing pause before the next try (default true); off, every one retries every 15 minutes, important ones get their flat 30 minutes either way")),
             ])),
     ];

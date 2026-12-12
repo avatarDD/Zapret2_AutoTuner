@@ -1522,7 +1522,7 @@
         },
         "max_groups": {
           "type": "integer",
-          "description": "Strategies applied at once, one geneva process each (default 64 — the groups' queues' limit; with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them",
+          "description": "Strategies applied at once, one geneva process each (default 64 — the groups' queues' limit) — with geneva_c 2.0.2's profile engine every working strategy runs as a profile of one process (up to 200) and this stops limiting them",
           "minimum": 1,
           "maximum": 64
         },

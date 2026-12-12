@@ -388,8 +388,8 @@ Agent `GenevaManager.AutoApplyAsync` (gRPC `GenevaAutoApply`).
    `ext_profile`) — одна `geneva run` на группу, очереди 340–403
    (`AutoRules.GroupQueue`), 64 слота, групп не больше настройки
    «Стратегий одновременно» (`GenevaState.AutoGroups`, по умолчанию
-   `AutoRules.DefaultMaxGroups` = 16, до `AutoRules.MaxGroupsLimit` =
-   64). Группы сверх лимита
+   `AutoRules.MaxGroupsLimit` = 64 — она же верхняя граница;
+   `AutoRules.DefaultMaxGroups` = 16 — только запас плана без капа). Группы сверх лимита
    (самые маленькие) не запускаются: их сервисы попадают в
    `AutoPlan.Groups(…, left)`, и страница пишет об этом в «Проблемах».
    Их ключи лежат в `AutoBook.LeftOut`: такие сервисы не судятся (потоки,

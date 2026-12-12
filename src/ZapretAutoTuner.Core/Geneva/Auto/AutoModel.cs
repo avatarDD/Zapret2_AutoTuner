@@ -215,9 +215,10 @@ public static class AutoRules
     public const int MaxAddresses = 64;
 
     /// <summary>
-    /// Strategies applied at once by default: one <c>geneva run</c> and one queue each (<see cref="GroupQueue"/>).
-    /// The user may set any number (<c>GenevaState.AutoGroups</c>); each of the searches side by side needs a group of
-    /// its own for its trials, so the working strategies must leave room.
+    /// The groups' count a plan falls back to when the caller names no cap (the <c>AutoPlan.Groups</c> parameter):
+    /// one <c>geneva run</c> and one queue each (<see cref="GroupQueue"/>). The user's setting
+    /// (<c>GenevaState.AutoGroups</c>) defaults to <see cref="MaxGroupsLimit"/>; each of the searches side by side
+    /// needs a group of its own for its trials, so the working strategies must leave room.
     /// </summary>
     public const int DefaultMaxGroups = 16;
 
@@ -274,7 +275,8 @@ public static class AutoRules
     /// </summary>
     public const int EngineWorkersMax = 64;
 
-    /// <summary>The engine threads unless the user sets them (<c>GenevaState.EngineWorkers</c>).</summary>
+    /// <summary>The engine threads a request gets when its value is out of range; the user's setting
+    /// (<c>GenevaState.EngineWorkers</c>) defaults to <see cref="EngineWorkersMax"/>.</summary>
     public const int DefaultEngineWorkers = 4;
 
     /// <summary>Known strategies tried on a blocked service before geneva's search (zapret-gui's quick round).</summary>
